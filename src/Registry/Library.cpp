@@ -115,7 +115,7 @@ namespace Registry
         std::shared_lock lock{ _mScenes };
         for (auto&& package : packages) {
             for (auto&& stage : package->GetStages()) {
-                if (a_id == RE::BSFixedString(stage->GetId().data()))
+                if (a_id == stage->GetId2())
                     return stage;
             }
         }

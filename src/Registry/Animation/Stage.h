@@ -23,6 +23,7 @@ namespace Registry::Animation
         void Load(const YAML::Node& a_node);
 
         _NODISCARD std::string_view GetId() const { return id; }
+        _NODISCARD RE::BSFixedString GetId2() const { return id.c_str(); }
 
         _NODISCARD RE::BSFixedString GetAnimationEvent(size_t n) const;
         _NODISCARD std::vector<RE::BSFixedString> GetAnimationEvents() const;

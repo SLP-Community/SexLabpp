@@ -27,7 +27,7 @@ namespace Papyrus::CreatureAnimationSlots
                 return false;
             for (auto&& position : a_scene->GetPositions()) {
                 if (position.get().GetRace().IsCompatibleWith(racekey)) {
-                    ret.push_back(RE::BSFixedString{ a_scene->GetId().data() });
+                    ret.push_back(a_scene->GetId2());
                     break;
                 }
             }
@@ -90,7 +90,7 @@ namespace Papyrus::CreatureAnimationSlots
             if (reqtrue != std::count(control.begin(), control.end(), true)) {
                 return false;
             }
-            ret.push_back(RE::BSFixedString{ a_scene->GetId().data() });
+            ret.push_back(a_scene->GetId2());
             return ret.size() == ret.capacity();
         });
         return ret;
@@ -141,7 +141,7 @@ namespace Papyrus::CreatureAnimationSlots
             if (!match_gender) {
                 return false;
             }
-            ret.push_back(RE::BSFixedString{ a_scene->GetId().data() });
+            ret.push_back(a_scene->GetId2());
             return ret.size() == ret.capacity();
         });
         return ret;

@@ -219,7 +219,7 @@ namespace Papyrus::ThreadModel
     {
         GET_INSTANCE("");
         if (const auto& scene = instance->GetActiveScene()) {
-            return RE::BSFixedString{ scene->GetId().data() };
+            return scene->GetId2();
         }
         a_vm->TraceStack("No active scene", a_stackID);
         return RE::BSFixedString{};
@@ -229,7 +229,7 @@ namespace Papyrus::ThreadModel
     {
         GET_INSTANCE("");
         if (const auto& stage = instance->GetActiveStage()) {
-            return RE::BSFixedString{ stage->GetId().data() };
+            return stage->GetId2();
         }
         a_vm->TraceStack("No active stage", a_stackID);
         return RE::BSFixedString{};
@@ -239,7 +239,7 @@ namespace Papyrus::ThreadModel
     {
         GET_INSTANCE({});
         return std::ranges::fold_left(instance->GetThreadScenes(), std::vector<RE::BSFixedString>{}, [](auto&& acc, const auto& it) {
-            return (acc.push_back(RE::BSFixedString{ it->GetId().data() }), acc);
+            return (acc.push_back(it->GetId2()), acc);
         });
     }
 
@@ -326,7 +326,7 @@ namespace Papyrus::ThreadModel
         GET_INSTANCE({});
         const auto sceneList = instance->GetThreadScenes(Thread::Instance::SceneType::LeadIn);
         return std::ranges::fold_left(sceneList, std::vector<RE::BSFixedString>{}, [](auto&& acc, const auto& it) {
-            return (acc.push_back(RE::BSFixedString{ it->GetId().data() }), acc);
+            return (acc.push_back(it->GetId2()), acc);
         });
     }
 
@@ -335,7 +335,7 @@ namespace Papyrus::ThreadModel
         GET_INSTANCE({});
         const auto sceneList = instance->GetThreadScenes(Thread::Instance::SceneType::Primary);
         return std::ranges::fold_left(sceneList, std::vector<RE::BSFixedString>{}, [](auto&& acc, const auto& it) {
-            return (acc.push_back(RE::BSFixedString{ it->GetId().data() }), acc);
+            return (acc.push_back(it->GetId2()), acc);
         });
     }
 
@@ -344,7 +344,7 @@ namespace Papyrus::ThreadModel
         GET_INSTANCE({});
         const auto sceneList = instance->GetThreadScenes(Thread::Instance::SceneType::Custom);
         return std::ranges::fold_left(sceneList, std::vector<RE::BSFixedString>{}, [](auto&& acc, const auto& it) {
-            return (acc.push_back(RE::BSFixedString{ it->GetId().data() }), acc);
+            return (acc.push_back(it->GetId2()), acc);
         });
     }
 

@@ -275,7 +275,7 @@ namespace Thread
 
             Registry::Library::GetSingleton()->EditScene(activeScene, [&](Registry::Animation::Scene* scene) {
                 if (Instance::GetThreadProperty<bool>("VarUI_AdjustStage")) {
-                    auto* stage = const_cast<Registry::Animation::Stage*>(scene->GetStageById(RE::BSFixedString{ activeStage->GetId().data() }));
+                    auto* stage = const_cast<Registry::Animation::Stage*>(scene->GetStageById(activeStage->GetId2()));
                     if (stage && posIdx < stage->GetPositions().size())
                         stage->GetPositions()[posIdx].GetOffset().SetOffset(value, axis);
                 } else {

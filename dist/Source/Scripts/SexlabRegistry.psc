@@ -105,7 +105,7 @@ bool Function AddSceneTag(String asSceneId, String asTag) native global
 bool Function RemoveSceneTag(String asSceneId, String asTag) native global
 
 ; Get all of this stage's tags
-String[] Function GetStageTags(String asStageId) native global
+String[] Function GetStageTags(String asID,String asStageId) native global
 ; Check if some given tag is part of a given stage
 bool Function HasStageTag(String asID, String asStage, String asTag) native global
 bool Function HasStageTagA(String asID, String asStage, String[] asTags) native global
@@ -144,8 +144,8 @@ String Function BranchTo(String asID, String asStage, int n) native global
 ; Get the number of outgoing edges from a given stage
 int Function GetNumBranches(String asID, String asStage) native global
 
-; Get the shortest/longest path from the given stage to a sink
-; Return value is a path from asStage (inclusive) to some sink: [asStage, ..., Sink]
+; Get the shortest/longest path to a sink from the given stage
+; Paths include asStage; the longest traversal may end before a sink at a previously visited stage
 String[] Function GetPathMin(String asID, String asStage) native global
 String[] Function GetPathMax(String asID, String asStage) native global
 

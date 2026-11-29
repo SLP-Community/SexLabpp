@@ -110,7 +110,7 @@ namespace Registry
                             }
                             return Combinatorics::CResult::Next;
                         });
-                        sceneMap[RE::BSFixedString{ scene->GetId().data() }] = scene.get();
+                        sceneMap[scene->GetId2()] = scene.get();
                     }
                     logger::info("InitializeScenes: Finished parsing file {}", filename);
                     const std::unique_lock lock{ _mScenes };

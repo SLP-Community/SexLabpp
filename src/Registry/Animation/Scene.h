@@ -16,6 +16,7 @@ namespace Registry::Animation
         ~Scene() = default;
 
         _NODISCARD std::string_view GetId() const { return id; }
+        _NODISCARD RE::BSFixedString GetId2() const { return id.c_str(); }
         _NODISCARD std::string_view GetName() const { return name; }
 
         _NODISCARD bool IsEnabled() const;

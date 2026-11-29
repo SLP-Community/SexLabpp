@@ -41,12 +41,9 @@ namespace Registry::Animation
     {
         auto annotationsNode = a_node["annotations"];
         tags.Save(annotationsNode);
-        const auto hasChanges = std::ranges::find_if(positions, [](const auto& position) { return position.GetOffset().HasChanges(); });
-        if (hasChanges != positions.end()) {
-            for (size_t i = 0; i < positions.size(); i++) {
-                auto node = a_node[i];
-                positions[i].Save(node);
-            }
+        for (size_t i = 0; i < positions.size(); i++) {
+            auto node = a_node[i];
+            positions[i].Save(node);
         }
     }
 
@@ -93,52 +90,23 @@ namespace Registry::Animation
 
     std::vector<const Stage*> Stage::GetLongestPath() const
     {
-        struct Frame
-        {
-            const Stage* stage;
-            std::size_t nextEdge;
-        };
-
-        std::vector<Frame> stack{};
-        std::vector<const Stage*> currentPath{};
-        std::vector<const Stage*> longestPath{};
         std::unordered_set<const Stage*> visited{};
-
-        stack.push_back({ this, 0 });
-        currentPath.push_back(this);
-        visited.insert(this);
-
-        while (!stack.empty()) {
-            auto& frame = stack.back();
-            const auto& edges = frame.stage->GetOutgoingEdges();
-            bool pushedNext = false;
-            while (frame.nextEdge < edges.size()) {
-                const auto next = edges[frame.nextEdge++];
-                if (visited.contains(next)) {
-                    continue;
-                }
-                visited.insert(next);
-                currentPath.push_back(next);
-                stack.push_back({ next, 0 });
-                pushedNext = true;
-                break;
+        const std::function<std::vector<const Stage*>(const Stage*)> visit = [&](const Stage* stage) {
+            if (!visited.insert(stage).second) {
+                return std::vector<const Stage*>{};
             }
 
-            if (pushedNext) {
-                continue;
-            }
-
-            if (edges.empty()) {  // Exit node (or all targets expired).
-                if (currentPath.size() > longestPath.size()) {
-                    longestPath = currentPath;
+            std::vector<const Stage*> longestPath{ stage };
+            for (const auto* next : stage->GetOutgoingEdges()) {
+                const auto path = visit(next);
+                if (path.size() + 1 > longestPath.size()) {
+                    longestPath.assign(path.begin(), path.end());
+                    longestPath.insert(longestPath.begin(), stage);
                 }
             }
-
-            visited.erase(frame.stage);
-            currentPath.pop_back();
-            stack.pop_back();
-        }
-        return longestPath;
+            return longestPath;
+        };
+        return visit(this);
     }
 
     std::vector<const Stage*> Stage::GetShortestPath() const

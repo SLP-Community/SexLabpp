@@ -9,7 +9,7 @@ namespace Papyrus::AnimationSlots
         std::vector<RE::BSFixedString> ret{};
         ret.reserve(a_scenes.size());
         for (auto&& scene : a_scenes) {
-            ret.push_back(RE::BSFixedString{ scene->GetId().data() });
+            ret.push_back(scene->GetId2());
         }
         return ret;
     }
@@ -91,7 +91,7 @@ namespace Papyrus::AnimationSlots
         const auto lib = Registry::Library::GetSingleton();
         RE::BSFixedString hash = "";
         lib->ForEachPackage([&](const Registry::Animation::AnimPack* package) {
-            if (package->GetName() != a_package)
+            if (!a_package.empty() && package->GetName() != a_package)
                 return false;
             for (const auto& scene : package->GetScenes()) {
                 if (crt_specifier == 0 && scene->HasCreatures())
@@ -110,7 +110,7 @@ namespace Papyrus::AnimationSlots
         });
         std::vector<RE::BSFixedString> ids{};
         ids.reserve(ret.size());
-        std::ranges::transform(ret, std::back_inserter(ids), [](const auto& it) { return RE::BSFixedString{ it->GetId().data() }; });
+        std::ranges::transform(ret, std::back_inserter(ids), [](const auto& it) { return it->GetId2(); });
         return ids;
     }
 

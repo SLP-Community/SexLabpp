@@ -241,7 +241,7 @@ namespace Papyrus::SexLabRegistry
         std::vector<RE::BSFixedString> ret{};
         ret.reserve(scenes.size());
         for (auto&& scene : scenes)
-            ret.push_back(RE::BSFixedString{ scene->GetId().data() });
+            ret.push_back(scene->GetId2());
         return ret;
     }
 
@@ -331,7 +331,7 @@ namespace Papyrus::SexLabRegistry
     RE::BSFixedString GetSceneByName(RE::StaticFunctionTag*, RE::BSFixedString a_name)
     {
         auto ret = Registry::Library::GetSingleton()->GetSceneByName(a_name);
-        return ret ? RE::BSFixedString{ ret->GetId().data() } : "";
+        return ret ? ret->GetId2() : "";
     }
 
     bool SortBySceneA(STATICARGS, RE::reference_array<RE::Actor*> a_positions, std::vector<RE::Actor*> a_victims, std::string a_sceneid)
@@ -643,7 +643,7 @@ namespace Papyrus::SexLabRegistry
     {
         SCENE("");
         const auto start = scene->GetStageById("");
-        return start ? RE::BSFixedString{ start->GetId().data() } : "";
+        return start ? start->GetId2() : "";
     }
 
     int32_t GetNumStages(STATICARGS, RE::BSFixedString a_id)
@@ -657,7 +657,7 @@ namespace Papyrus::SexLabRegistry
         SCENE({});
         std::vector<RE::BSFixedString> ret{};
         scene->ForEachStage([&](const auto& stage) {
-            ret.push_back(RE::BSFixedString{ stage->GetId().data() });
+            ret.push_back(stage->GetId2());
             return false;
         });
         return ret;
@@ -670,7 +670,7 @@ namespace Papyrus::SexLabRegistry
         if (n < 0 || static_cast<size_t>(n) >= edges.size()) {
             return "";
         }
-        return RE::BSFixedString{ edges[n]->GetId().data() };
+        return edges[n]->GetId2();
     }
 
     int32_t GetNumBranches(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage)
@@ -685,7 +685,7 @@ namespace Papyrus::SexLabRegistry
         const auto path = stage->GetShortestPath();
         std::vector<RE::BSFixedString> ret{};
         for (auto&& p : path) {
-            ret.push_back(RE::BSFixedString{ p->GetId().data() });
+            ret.push_back(p->GetId2());
         }
         return ret;
     }
@@ -696,7 +696,7 @@ namespace Papyrus::SexLabRegistry
         const auto path = stage->GetLongestPath();
         std::vector<RE::BSFixedString> ret{};
         for (auto&& p : path) {
-            ret.push_back(RE::BSFixedString{ p->GetId().data() });
+            ret.push_back(p->GetId2());
         }
         return ret;
     }
@@ -734,7 +734,7 @@ namespace Papyrus::SexLabRegistry
         const auto stages = scene->GetFixedLengthStages();
         std::vector<RE::BSFixedString> ret{};
         for (auto&& stage : stages) {
-            ret.push_back(RE::BSFixedString{ stage->GetId().data() });
+            ret.push_back(stage->GetId2());
         }
         return ret;
     }
@@ -756,7 +756,7 @@ namespace Papyrus::SexLabRegistry
         std::vector<RE::BSFixedString> ret{};
         for (auto&& stage : stages) {
             if (n == -1 || stage->GetPositions()[n].IsClimax())
-                ret.push_back(RE::BSFixedString{ stage->GetId().data() });
+                ret.push_back(stage->GetId2());
         }
         return ret;
     }
@@ -780,7 +780,7 @@ namespace Papyrus::SexLabRegistry
         const auto stages = scene->GetEndingStages();
         std::vector<RE::BSFixedString> ret{};
         for (auto&& stage : stages) {
-            ret.push_back(RE::BSFixedString{ stage->GetId().data() });
+            ret.push_back(stage->GetId2());
         }
         return ret;
     }
