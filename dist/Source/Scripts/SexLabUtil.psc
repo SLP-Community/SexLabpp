@@ -190,7 +190,10 @@ Function SetActorMovement(Actor akActor, int aiMovement) global
 	If (aiMovement == 2) ;LOCK
 		bool bVRTPP = bVRMode && (GetConfig().POVModeVR == 2) ;VRIK_TPP_FREE
 		Game.SetPlayerAIDriven(!bVRTPP)
-		Game.DisablePlayerControls(abMovement=!bVRTPP, abCamSwitch=true, abSneaking=true, abMenu=false)
+		Game.DisablePlayerControls(abMovement=!bVRTPP, abCamSwitch=true, abLooking=!bVRTPP, abSneaking=true, abMenu=false)
+		If (bVRTPP)
+			Game.EnablePlayerControls(abMovement=true, abFighting=false, abCamSwitch=false, abLooking=true, abSneaking=false, abMenu=false, abActivate=false, abJournalTabs=false)
+		EndIf
 	Else
 		Game.SetPlayerAIDriven(false)
 		If (aiMovement == 1) ;UNLOCK

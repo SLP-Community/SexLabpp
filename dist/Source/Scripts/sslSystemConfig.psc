@@ -1381,6 +1381,7 @@ float _fLockHmdDistance
 float _fLockHmdTolerance
 float _fLockHmdSpeed
 bool _bAnimatingVR
+bool _bRepositionVRIK
 SoundCategory _AudioCategoryFST
 SoundCategory _AudioCategoryNPCFST
 
@@ -1472,6 +1473,7 @@ Function ApplyConfigsVRIK(bool abEnabled)
   EndIf
   If (!abEnabled)
     _bAnimatingVR = false
+    _bRepositionVRIK = false
     Utility.SetIniBool("bComfortSneak:VR", false)
     VRIK.VrikRestoreSettings()
     _AudioCategoryFST.Unmute()
@@ -1516,6 +1518,8 @@ Function ApplyConfigsVRIK(bool abEnabled)
   VRIK.VrikSetSetting("lockHmdSpeed", _fLockHmdSpeed)
   ; Other Configs
   _bAnimatingVR = true
+  _bRepositionVRIK = (POVModeVR == VRIK_FPP_FREE)
+  SexLabUtil.SetActorMovement(Game.GetPlayer(), 2)
   _AudioCategoryFST.Mute()
   _AudioCategoryNPCFST.Mute()
 EndFunction
@@ -1524,18 +1528,13 @@ int Function UpdatePositioningVRIK(int VRIKRestoreInTicks)
   If ((!_bAnimatingVR) || (POVModeVR != VRIK_FPP_FREE))
     return 0
   EndIf
-  Actor PlayerRef = Game.GetPlayer()
-  VRIK.VrikSetSetting("lockRotationAngle", PlayerRef.GetAngleZ())
-  VRIK.VrikSetSetting("lockPositionX", PlayerRef.X)
-  VRIK.VrikSetSetting("lockPositionY", PlayerRef.Y)
-  VRIK.VrikSetSetting("lockPositionZ", PlayerRef.Z)
-  VRIK.VrikSetSetting("lockPosition", 2)
-  VRIK.VrikSetSetting("rotateHmdToBodySeconds", 1.5)
-  VRIK.VrikSetSetting("lockHmdToBody", 1) ;temp override
-  If (VRIKRestoreInTicks < 3)
-    VRIKRestoreInTicks = 3 ; t=1.5s
+  If (!_bRepositionVRIK)
+    return VRIKRestoreInTicks
   EndIf
-  return VRIKRestoreInTicks
+  _bRepositionVRIK = false
+  VRIK.VrikSetSetting("rotateHmdToBodySeconds", 1.5)
+  VRIK.VrikSetSetting("lockHmdToBody", 1)
+  return 3
 EndFunction
 
 Function RestoreHmdVRIK()
@@ -1543,7 +1542,6 @@ Function RestoreHmdVRIK()
     return
   EndIf
   VRIK.VrikSetSetting("lockHmdToBody", 2)
-  VRIK.VrikSetSetting("lockPosition", 0)
 EndFunction
 
 Function DoWhiteOutEfffect(int aiOrgasms)

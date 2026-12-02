@@ -9,6 +9,48 @@
 
 namespace Thread
 {
+    namespace
+    {
+        class VrikSettings
+        {
+          public:
+            virtual unsigned int getBuildNumber() = 0;
+            virtual double getSettingDouble(const char*) = 0;
+            virtual void setSettingDouble(const char*, double) = 0;
+        };
+
+        bool PlaceVRBody(RE::Actor* a_actor, const Registry::Coordinate& a_coordinate)
+        {
+            if (!REL::Module::IsVR() || !Settings::bHasVRIK || !a_actor->IsPlayerRef())
+                return false;
+            static auto* api = []() -> VrikSettings* {
+                struct Message { void* (*getAPI)(unsigned int) = nullptr; } message;
+                SKSE::GetMessagingInterface()->Dispatch(0xF2AFAEE6, &message, sizeof(Message*), "VRIK");
+                auto* result = message.getAPI ? static_cast<VrikSettings*>(message.getAPI(1)) : nullptr;
+                return result && result->getBuildNumber() >= 80123 ? result : nullptr;
+            }();
+            if (!api)
+                return false;
+            const auto target = a_coordinate.AsNiPoint();
+            const double yaw = std::fmod(a_coordinate.rotation * 57.29577951308232 + 360.0, 360.0);
+            if (!std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.z) || !std::isfinite(yaw))
+                return false;
+            if (api->getSettingDouble("lockPosition") != 2 || api->getSettingDouble("lockRotation") != 1 ||
+                std::abs(api->getSettingDouble("lockPositionX") - target.x) > 0.001 ||
+                std::abs(api->getSettingDouble("lockPositionY") - target.y) > 0.001 ||
+                std::abs(api->getSettingDouble("lockPositionZ") - target.z) > 0.001 ||
+                std::abs(std::remainder(api->getSettingDouble("lockRotationAngle") - yaw, 360.0)) > 0.001) {
+                api->setSettingDouble("lockPositionX", target.x);
+                api->setSettingDouble("lockPositionY", target.y);
+                api->setSettingDouble("lockPositionZ", target.z);
+                api->setSettingDouble("lockRotationAngle", yaw);
+                api->setSettingDouble("lockRotation", 1);
+                api->setSettingDouble("lockPosition", 2);
+            }
+            return true;
+        }
+    }
+
     void Instance::CreateInstance(RE::TESQuest* a_linkedQst, const std::vector<RE::Actor*> a_submissives, const SceneMapping& a_scenes, FurniturePreference a_furniturePreference)
     {
         if (GetInstance(a_linkedQst)) {
@@ -89,6 +131,9 @@ namespace Thread
         alias->ForceRefTo(a_ref);
         offset = a_offset;
         details = Registry::Library::GetSingleton()->GetFurnitureDetails(a_ref);
+        playerCoordinates.reset();
+        if (REL::Module::IsVR() && Settings::bHasVRIK && a_ref->IsPlayerRef())
+            playerCoordinates = Registry::Coordinate(a_ref);
     }
 
     void Instance::AdvanceScene(const Registry::Stage* a_nextStage)
@@ -149,7 +194,7 @@ namespace Thread
         for (auto&& p : positions) {
             p.uniquePermutations = static_cast<uint8_t>(uniquePositions[p.data.GetActor()].size());
         }
-        baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+        baseCoordinates = center.offset.offset.ApplyReturn(center.GetCoordinates());
         activeScene->furnitureOffset.Apply(baseCoordinates);
         activeAssignment = assignments.begin();
 
@@ -220,6 +265,8 @@ namespace Thread
         const auto actor = activeAssignment->at(a_position);
         const auto& position = activeStage->positions[a_position];
         const auto& coordinate = position.offset.ApplyReturn(baseCoordinates);
+        if (PlaceVRBody(actor, coordinate))
+            return;
         constexpr float positionToleranceSquared = 0.25f;
         constexpr float rotationTolerance = 0.008726646f;
         constexpr float fullRotation = 6.283185307f;
@@ -257,7 +304,7 @@ namespace Thread
             }
             center.SetReference(a_ref, inBounds.front());
         }
-        baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+        baseCoordinates = center.offset.offset.ApplyReturn(center.GetCoordinates());
         activeScene->furnitureOffset.Apply(baseCoordinates);
         AdvanceScene(activeStage);
         return true;
@@ -273,7 +320,7 @@ namespace Thread
             Registry::Library::GetSingleton()->EditScene(activeScene, [&](Registry::Scene* scene) {
                 scene->furnitureOffset.SetOffset(value, axis);
             });
-            baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+            baseCoordinates = center.offset.offset.ApplyReturn(center.GetCoordinates());
             activeScene->furnitureOffset.Apply(baseCoordinates);
             RealignActors();
 
@@ -309,7 +356,7 @@ namespace Thread
         Registry::Library::GetSingleton()->EditScene(activeScene, [&](Registry::Scene* scene) {
             if (hasFurn) {
                 scene->furnitureOffset.ResetOffset();
-                baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+                baseCoordinates = center.offset.offset.ApplyReturn(center.GetCoordinates());
                 scene->furnitureOffset.Apply(baseCoordinates);
             }
             scene->ForEachStage([](Registry::Stage* stage) {

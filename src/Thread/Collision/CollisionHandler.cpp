@@ -16,7 +16,7 @@ namespace Thread::Collision
         {
             // MoveHavok also aligns the controller and binds it to the current skeleton. We need to preserve that synchronization
             original(a_actor, a_forceRec);
-            if (HasActor(a_actor->GetFormID())) {
+            if (HasActor(a_actor->GetFormID()) && !(REL::Module::IsVR() && a_actor->IsPlayerRef())) {
                 // The original has just changed Havok state in this context, so detach
                 // here too instead of leaving the controller attached until a queued task.
                 ApplyActorLock(a_actor, true);
@@ -73,6 +73,11 @@ namespace Thread::Collision
 
     void CollisionHandler::ApplyActorLock(RE::Actor* a_actor, bool a_locked)
     {
+        if (REL::Module::IsVR() && a_actor->IsPlayerRef()) {
+            SetFootIKEnabled(a_actor, !a_locked);
+            return;
+        }
+
         if (auto* controller = a_actor->GetCharController()) {
             const RE::hkVector4 zeroVec{};
             controller->SetLinearVelocityImpl(zeroVec);
@@ -125,7 +130,7 @@ namespace Thread::Collision
         // cached animation deltas, including rotation. Detachment skips ordinary controller
         // simulation when its world is null, but explicit position/rotation paths remain...
         // So this hook preserves a strict movement lock while skeletal animation continues.
-        if (a_actor && HasActor(a_actor->GetFormID())) {
+        if (a_actor && HasActor(a_actor->GetFormID()) && !(REL::Module::IsVR() && a_actor->IsPlayerRef())) {
             return;
         }
         _originalApplyMovementDelta(a_actor, a_delta);
