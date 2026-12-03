@@ -1381,6 +1381,9 @@ float _fLockHmdDistance
 float _fLockHmdTolerance
 float _fLockHmdSpeed
 bool _bAnimatingVR
+bool _bRepositionVRIK
+float _fVRFastAlignUntil
+bool _bPlayerCollisionBeforeVR
 SoundCategory _AudioCategoryFST
 SoundCategory _AudioCategoryNPCFST
 
@@ -1470,14 +1473,24 @@ Function ApplyConfigsVRIK(bool abEnabled)
   If (!HasVRIK)
     return
   EndIf
+  UnregisterForUpdate()
+  _fVRFastAlignUntil = 0.0
   If (!abEnabled)
+    If (_bAnimatingVR)
+      Utility.SetIniBool("bDisablePlayerCollision:Havok", _bPlayerCollisionBeforeVR)
+    EndIf
     _bAnimatingVR = false
+    _bRepositionVRIK = false
     Utility.SetIniBool("bComfortSneak:VR", false)
     VRIK.VrikRestoreSettings()
     _AudioCategoryFST.Unmute()
     _AudioCategoryNPCFST.Unmute()
     return
   EndIf
+  If (!_bAnimatingVR)
+    _bPlayerCollisionBeforeVR = Utility.GetIniBool("bDisablePlayerCollision:Havok")
+  EndIf
+  Utility.SetIniBool("bDisablePlayerCollision:Havok", POVModeVR != VRIK_TPP_FREE || AutoTFC)
   float afScaleBody = Game.GetPlayer().GetScale()
   ;float afScaleVR = VRIK.VrikGetSetting("bodySize")
   If (ScaleVRBody)
@@ -1516,26 +1529,49 @@ Function ApplyConfigsVRIK(bool abEnabled)
   VRIK.VrikSetSetting("lockHmdSpeed", _fLockHmdSpeed)
   ; Other Configs
   _bAnimatingVR = true
+  _bRepositionVRIK = (POVModeVR == VRIK_FPP_FREE)
+  FastAlignVRIK()
+  SexLabUtil.SetActorMovement(Game.GetPlayer(), 2)
   _AudioCategoryFST.Mute()
   _AudioCategoryNPCFST.Mute()
 EndFunction
+
+Function FastAlignVRIK()
+  If (_bAnimatingVR && HasVRIK && POVModeVR == VRIK_FPP_HMD)
+    VRIK.VrikSetSetting("lockHmdMinThreshold", 0)
+    VRIK.VrikSetSetting("lockHmdMaxThreshold", 0)
+    VRIK.VrikSetSetting("lockHmdSpeed", 1000000)
+    _fVRFastAlignUntil = Utility.GetCurrentRealTime() + 0.15
+    RegisterForSingleUpdate(0.15)
+  EndIf
+EndFunction
+
+Event OnUpdate()
+  If (!_bAnimatingVR || _fVRFastAlignUntil <= 0.0)
+    return
+  EndIf
+  float remaining = _fVRFastAlignUntil - Utility.GetCurrentRealTime()
+  If (remaining > 0.0)
+    RegisterForSingleUpdate(remaining)
+    return
+  EndIf
+  _fVRFastAlignUntil = 0.0
+  VRIK.VrikSetSetting("lockHmdMinThreshold", _fLockHmdDistance)
+  VRIK.VrikSetSetting("lockHmdMaxThreshold", _fLockHmdTolerance)
+  VRIK.VrikSetSetting("lockHmdSpeed", _fLockHmdSpeed)
+EndEvent
 
 int Function UpdatePositioningVRIK(int VRIKRestoreInTicks)
   If ((!_bAnimatingVR) || (POVModeVR != VRIK_FPP_FREE))
     return 0
   EndIf
-  Actor PlayerRef = Game.GetPlayer()
-  VRIK.VrikSetSetting("lockRotationAngle", PlayerRef.GetAngleZ())
-  VRIK.VrikSetSetting("lockPositionX", PlayerRef.X)
-  VRIK.VrikSetSetting("lockPositionY", PlayerRef.Y)
-  VRIK.VrikSetSetting("lockPositionZ", PlayerRef.Z)
-  VRIK.VrikSetSetting("lockPosition", 2)
-  VRIK.VrikSetSetting("rotateHmdToBodySeconds", 1.5)
-  VRIK.VrikSetSetting("lockHmdToBody", 1) ;temp override
-  If (VRIKRestoreInTicks < 3)
-    VRIKRestoreInTicks = 3 ; t=1.5s
+  If (!_bRepositionVRIK)
+    return VRIKRestoreInTicks
   EndIf
-  return VRIKRestoreInTicks
+  _bRepositionVRIK = false
+  VRIK.VrikSetSetting("rotateHmdToBodySeconds", 1.5)
+  VRIK.VrikSetSetting("lockHmdToBody", 1)
+  return 3
 EndFunction
 
 Function RestoreHmdVRIK()
@@ -1543,7 +1579,6 @@ Function RestoreHmdVRIK()
     return
   EndIf
   VRIK.VrikSetSetting("lockHmdToBody", 2)
-  VRIK.VrikSetSetting("lockPosition", 0)
 EndFunction
 
 Function DoWhiteOutEfffect(int aiOrgasms)
