@@ -1,4 +1,5 @@
 #include "Thread.h"
+#include "VRAnimObjects.h"
 
 #include "Registry/Library.h"
 #include "Registry/Util/RayCast/Offsets.h"
@@ -265,8 +266,10 @@ namespace Thread
         const auto actor = activeAssignment->at(a_position);
         const auto& position = activeStage->positions[a_position];
         const auto& coordinate = position.offset.ApplyReturn(baseCoordinates);
-        if (PlaceVRBody(actor, coordinate))
+        if (PlaceVRBody(actor, coordinate)) {
+            VRAnimObjects::Update(actor, coordinate);
             return;
+        }
         constexpr float positionToleranceSquared = 0.25f;
         constexpr float rotationTolerance = 0.008726646f;
         constexpr float fullRotation = 6.283185307f;

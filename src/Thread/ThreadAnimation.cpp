@@ -1,4 +1,5 @@
 #include "Thread.h"
+#include "VRAnimObjects.h"
 
 #include "GameForms.h"
 #include "Registry/Util/Scale.h"
@@ -168,6 +169,7 @@ namespace Thread
                 instance->playerSheathePreviousState = RE::WEAPON_STATE::kSheathed;
                 instance->playerSheatheActionSubmitted = false;
                 if (instance->GetPosition(RE::PlayerCharacter::GetSingleton())) {
+                    VRAnimObjects::Clear(RE::PlayerCharacter::GetSingleton());
                     Hooks::SetWeaponDrawBlocked(false);
                 }
                 break;
@@ -489,6 +491,7 @@ namespace Thread
                 pending.actor->InterruptCast(false);
                 pending.actor->StopInteractingQuick(true);
                 pending.actor->NotifyAnimationGraph("IdleFurnitureExit");
+                VRAnimObjects::Clear(pending.actor);
                 pending.actor->NotifyAnimationGraph("AnimObjectUnequip");
                 pending.actor->NotifyAnimationGraph("IdleStop");
                 pending.actor->NotifyAnimationGraph("IdleForceDefaultState");
@@ -558,6 +561,7 @@ namespace Thread
                 pending.retryDelay = 0.1f;
                 continue;
             }
+            VRAnimObjects::Apply(pending.actor, pending.event.c_str(), activeStage->positions[pending.position].offset.ApplyReturn(baseCoordinates));
             pending.previousClips = std::move(activeClips[i]);
             pending.transitionAcknowledged = true;
             const auto readinessElapsed = pending.elapsed;
@@ -792,6 +796,8 @@ namespace Thread
         }
 
         if (synchronizationFailed) {
+            if (GetPosition(RE::PlayerCharacter::GetSingleton()))
+                VRAnimObjects::Clear(RE::PlayerCharacter::GetSingleton());
             ReleaseAnimations();
             pendingAnimations.clear();
             const auto scriptObject = Script::GetScriptObject(linkedQst, "sslThreadModel");

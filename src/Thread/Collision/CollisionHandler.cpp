@@ -1,4 +1,5 @@
 #include "CollisionHandler.h"
+#include "Thread/VRAnimObjects.h"
 
 namespace Thread::Collision
 {
@@ -42,6 +43,7 @@ namespace Thread::Collision
 
     void CollisionHandler::Clear()
     {
+        VRAnimObjects::Reset();
         const std::unique_lock lock{ _mutex };
         _cache.clear();
     }
@@ -166,6 +168,7 @@ namespace Thread::Collision
         if (!actor)
             return;
 
+        VRAnimObjects::Clear(actor);
         SetActorLocked(actor, false);
     }
 }
