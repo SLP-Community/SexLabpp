@@ -1963,6 +1963,7 @@ EndFunction
 Function InitSceneHUDImpl() native
 Function DestroySceneHUDImpl() native
 Function SetFocusSceneHUDImpl(bool abFocused) native
+bool Function OpenSceneSelectorVRImpl() native
 
 Function UpdateMenuTimerDisplay(float afDuration, float afTime) native
 Function OnStageChangedUpdateHUD() native

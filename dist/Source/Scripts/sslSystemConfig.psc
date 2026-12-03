@@ -1382,6 +1382,7 @@ float _fLockHmdTolerance
 float _fLockHmdSpeed
 bool _bAnimatingVR
 bool _bRepositionVRIK
+bool _bPlayerCollisionBeforeVR
 SoundCategory _AudioCategoryFST
 SoundCategory _AudioCategoryNPCFST
 
@@ -1472,6 +1473,9 @@ Function ApplyConfigsVRIK(bool abEnabled)
     return
   EndIf
   If (!abEnabled)
+    If (_bAnimatingVR)
+      Utility.SetIniBool("bDisablePlayerCollision:Havok", _bPlayerCollisionBeforeVR)
+    EndIf
     _bAnimatingVR = false
     _bRepositionVRIK = false
     Utility.SetIniBool("bComfortSneak:VR", false)
@@ -1480,6 +1484,10 @@ Function ApplyConfigsVRIK(bool abEnabled)
     _AudioCategoryNPCFST.Unmute()
     return
   EndIf
+  If (!_bAnimatingVR)
+    _bPlayerCollisionBeforeVR = Utility.GetIniBool("bDisablePlayerCollision:Havok")
+  EndIf
+  Utility.SetIniBool("bDisablePlayerCollision:Havok", POVModeVR != VRIK_TPP_FREE || AutoTFC)
   float afScaleBody = Game.GetPlayer().GetScale()
   ;float afScaleVR = VRIK.VrikGetSetting("bodySize")
   If (ScaleVRBody)
