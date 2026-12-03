@@ -1426,6 +1426,9 @@ State Animating
 		OnStageChangedUpdateHUD()
 		ConfigureStageTimer(false)
 		If (!_animationStarted)
+			If (HasPlayer)
+				Config.FastAlignVRIK()
+			EndIf
 			_animationStarted = true
 			SendThreadEvent("AnimationStart")
 			If (LeadIn)
