@@ -12,7 +12,7 @@ namespace Util::World
     {
         Registry::Coordinate coordinates;  // world position on wall plane at floor Z, facing into wall
         float walkDist{ 0.0f };
-        RE::FormID sourceFormId{ 0 };      // hit static FormID if backed by a ref, 0 for world geometry
+        RE::FormID sourceFormId{ 0 };  // hit static FormID if backed by a ref, 0 for world geometry
     };
 
     // Probes outward from reachable navmesh boundary edges into Havok to find flat,
