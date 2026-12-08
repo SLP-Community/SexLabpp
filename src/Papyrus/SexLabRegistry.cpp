@@ -813,8 +813,7 @@ namespace Papyrus::SexLabRegistry
             return;
         }
         const auto& func = [&](auto scene) {
-            const Registry::Coordinate coordinate{ a_newoffset };
-            scene->furnitureOffset.SetOffset(coordinate);
+            scene->furnitureOffset.SetOffset(a_newoffset[0], a_newoffset[1], a_newoffset[2], a_newoffset[3]);
         };
         const auto foundScene = Registry::Library::GetSingleton()->EditScene(a_id, func);
         if (!foundScene) {
@@ -888,10 +887,9 @@ namespace Papyrus::SexLabRegistry
                 a_vm->TraceStack("New offsets are of incorrect size", a_stackID);
                 return;
             }
-            const Registry::Coordinate coordinate{ a_newoffset };
             if (a_stage.empty()) {
                 scene->ForEachStage([&](Registry::Stage* a_stage) {
-                    a_stage->positions[n].offset.SetOffset(coordinate);
+                    a_stage->positions[n].offset.SetOffset(a_newoffset[0], a_newoffset[1], a_newoffset[2], a_newoffset[3]);
                     return false;
                 });
             } else {
@@ -900,7 +898,7 @@ namespace Papyrus::SexLabRegistry
                     a_vm->TraceStack("Invalid stage id", a_stackID);
                     return;
                 }
-                stage->positions[n].offset.SetOffset(coordinate);
+                stage->positions[n].offset.SetOffset(a_newoffset[0], a_newoffset[1], a_newoffset[2], a_newoffset[3]);
             }
         });
         if (!foundScene) {
