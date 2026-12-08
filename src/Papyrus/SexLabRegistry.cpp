@@ -213,15 +213,6 @@ namespace Papyrus::SexLabRegistry
                         return !a_scene->IsCompatibleFurniture(details);
                     });
                 }
-            } else if (a_furniturepref == FurniturePreference::Prefer) {
-                const auto where = std::remove_if(scenes.begin(), scenes.end(), [&](const Registry::Scene* a_scene) {
-                    return !a_scene->RequiresFurniture();
-                });
-                if (where != scenes.begin()) {
-                    scenes.erase(where, scenes.end());
-                } else {
-                    logger::info("Validating Center; Prefering furnitures but no furniture animations in set");
-                }
             } else if (a_furniturepref == FurniturePreference::Disallow) {
                 std::erase_if(scenes, [&](const Registry::Scene* a_scene) {
                     return a_scene->RequiresFurniture();

@@ -41,11 +41,11 @@ namespace Thread
             const auto removed = std::erase_if(sceneArr, [&](const auto& scene) {
                 return !scene->IsCompatibleFurniture(centerTy);
             });
-            if (sceneArr.begin() == priorityScenes.begin()) {
+            if (&sceneArr == &priorityScenes) {
                 if (sceneArr.empty())
                     throw std::runtime_error("No compatible scenes found for thread.");
-                const auto centerName = center.GetRef()->GetDisplayFullName();
-                const auto centerId = center.GetRef()->GetFormID();
+                const auto centerName = center.GetRef() ? center.GetRef()->GetDisplayFullName() : "None";
+                const auto centerId = center.GetRef() ? center.GetRef()->GetFormID() : 0;
                 const auto totalScenes = sceneArr.size() + removed;
                 logger::info("Thread validated. Center: {}, {:X}, Scenes: {}/{} scenes are compatible.", centerName, centerId, sceneArr.size(), totalScenes);
             }
@@ -110,6 +110,11 @@ namespace Thread
                 });
                 do {
                     scenes[i] = lib->LookupScenes(pos, {}, subm);
+                    if (a_furniturepref == FurniturePreference::Disallow) {
+                        std::erase_if(scenes[i], [](const Registry::Scene* a_scene) {
+                            return a_scene->RequiresFurniture();
+                        });
+                    }
                     if (!scenes[i].empty())
                         break;
                     if (subm.empty())
@@ -150,30 +155,33 @@ namespace Thread
                     center.SetReference(centerAct, {});
                 } else {
                     furnitureMap = GetUniqueFurnituesOfTypeInBound(centerAct, sceneTypes);
-                    promise.set_value(false);
-                    return;
+                    if (furnitureMap.empty()) {
+                        logger::info("No furniture found in range. Using actor {:X} as center.", centerAct->GetFormID());
+                        center.SetReference(centerAct, {});
+                    } else if (selectionMethod == CenterSelection::SelectionMenu) {
+                        promise.set_value(false);
+                        return;
+                    } else {
+                        const auto [ref, type] = furnitureMap.front();
+                        center.SetReference(ref, type);
+                        if (type.type.Is(Registry::FurnitureType::None)) {
+                            logger::info("Using actor {:X} as center.", centerAct->GetFormID());
+                        } else {
+                            logger::info("Using furniture {:X} with offset {} as center.", ref->GetFormID(), type.type.ToString());
+                        }
+                    }
                 }
             } catch (const std::exception& e) {
                 logger::error("Thread initialization failed: {}", e.what());
+                if (!center.GetRef() && centerAct) {
+                    center.SetReference(centerAct, {});
+                }
             }
             promise.set_value(true);
         });
         future.wait();
-        if (future.get()) {
-            return prioScenes;
-        } else if (furnitureMap.empty()) {
-            logger::info("No furniture found in range. Using actor {:X} as center.", centerAct->GetFormID());
-            center.SetReference(centerAct, {});
-        } else if (selectionMethod == CenterSelection::SelectionMenu) {
+        if (!future.get()) {
             InitializeCenterRefMenu(furnitureMap, centerAct);
-        } else {
-            const auto [ref, type] = furnitureMap.front();
-            center.SetReference(ref, type);
-            if (type.type.Is(Registry::FurnitureType::None)) {
-                logger::info("Using actor {:X} as center.", centerAct->GetFormID());
-            } else {
-                logger::info("Using furniture {:X} with offset {} as center.", ref->GetFormID(), type.type.ToString());
-            }
         }
         return prioScenes;
     }
@@ -184,22 +192,46 @@ namespace Thread
         if (((bool (*)(void))Offsets::NotOnGameThread.address())()) {
             logger::error("Initialize Fixed Center called on wrong thread, not executing!");
             return false;
-        } else {
-            auto inBounds = details ? details->GetClosestCoordinatesInBound(center.GetRef(), sceneTypes, centerAct) : std::vector<Registry::FurnitureOffset>{};
-
-            for (auto i = inBounds.begin(); i < inBounds.end(); i++) {
-                if (std::ranges::any_of(prioScenes, [type = i->type](const auto& scene) { return scene->IsCompatibleFurniture(type); })) {
-                    center.offset = *i;
-                    return true;
+        }
+        if (details) {
+            std::vector<const RE::TESObjectREFR*> ignoredRefs{};
+            ignoredRefs.reserve(positions.size());
+            for (const auto& p : positions) {
+                if (const auto act = p.data.GetActor()) {
+                    ignoredRefs.push_back(act);
                 }
             }
-            if (std::ranges::any_of(prioScenes, [](const auto& scene) { return scene->IsCompatibleFurniture(Registry::FurnitureType::None); })) {
-                center.offset = { Registry::FurnitureType::None, {} };
+            const auto pickCompatible = [&](const std::vector<Registry::FurnitureOffset>& a_offsets) -> std::optional<Registry::FurnitureOffset> {
+                std::optional<Registry::FurnitureOffset> nonBedMatch;
+                for (const auto& candidate : a_offsets) {
+                    if (!std::ranges::any_of(prioScenes, [type = candidate.type](const auto& scene) { return scene->IsCompatibleFurniture(type); })) {
+                        continue;
+                    }
+                    if (candidate.type.IsBed()) {
+                        return candidate;
+                    }
+                    if (!nonBedMatch) {
+                        nonBedMatch = candidate;
+                    }
+                }
+                return nonBedMatch;
+            };
+
+            auto matched = pickCompatible(details->GetClosestCoordinatesInBound(center.GetRef(), sceneTypes, centerAct, ignoredRefs));
+            if (!matched) {
+                matched = pickCompatible(details->GetClosestCoordinates(center.GetRef(), sceneTypes, centerAct));
+            }
+            if (matched) {
+                center.offset = *matched;
                 return true;
             }
-            logger::warn("Center reference {:X} is not compatible with any scene.", center.GetRef()->GetFormID());
-            return false;
         }
+        if (std::ranges::any_of(prioScenes, [](const auto& scene) { return scene->IsCompatibleFurniture(Registry::FurnitureType::None); })) {
+            center.offset = { Registry::FurnitureType::None, {} };
+            return true;
+        }
+        logger::warn("Center reference {:X} is not compatible with any scene.", center.GetRef()->GetFormID());
+        return false;
     }
 
     Instance::CenterSelection Instance::GetSelectionMethod(FurniturePreference furniturePreference)

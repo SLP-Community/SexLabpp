@@ -240,22 +240,54 @@ namespace Thread
         if (a_ref == center.GetRef() && !a_ref->IsPlayerRef()) {
             return false;
         }
-        const auto centerStr = center.offset.type.ToString();
-        const auto& details = center.details = Registry::Library::GetSingleton()->GetFurnitureDetails(center.GetRef());
+        if (!activeScene || !activeStage) {
+            logger::warn("ReplaceCenterRef called without an active scene or stage.");
+            return false;
+        }
+
+        const auto details = Registry::Library::GetSingleton()->GetFurnitureDetails(a_ref);
         if (!details) {
-            if (!center.offset.type.IsNone()) {
-                constexpr auto nonStr = Registry::FurnitureType::ToString<Registry::FurnitureType::None>();
-                logger::warn("Mismatched furniture type. Expected {} but got {} for reference {:X}", centerStr, nonStr, a_ref->GetFormID());
+            if (!activeScene->IsCompatibleFurniture(Registry::FurnitureType::None)) {
+                logger::warn("Scene {} requires furniture and cannot relocate to non-furniture reference {:X}.", activeScene->id, a_ref->GetFormID());
                 return false;
             }
             center.SetReference(a_ref, {});
         } else {
-            const auto inBounds = details->GetClosestCoordinatesInBound(a_ref, center.offset.type.value, center.GetRef());
-            if (inBounds.empty()) {
-                logger::warn("Reference {:X} is not compatible with any scene.", a_ref->GetFormID());
-                return false;
+            const auto allowedTypes = activeScene->GetFurnitureTypes();
+            std::vector<const RE::TESObjectREFR*> ignoredRefs{};
+            ignoredRefs.reserve(positions.size());
+            for (const auto& p : positions) {
+                if (const auto act = p.data.GetActor()) {
+                    ignoredRefs.push_back(act);
+                }
             }
-            center.SetReference(a_ref, inBounds.front());
+            auto* proximityRef = center.GetRef() ? center.GetRef() : a_ref;
+            auto candidates = details->GetClosestCoordinatesInBound(a_ref, allowedTypes, proximityRef, ignoredRefs);
+            if (candidates.empty()) {
+                candidates = details->GetClosestCoordinates(a_ref, allowedTypes, proximityRef);
+            }
+            std::optional<Registry::FurnitureOffset> matched;
+            for (const auto& candidate : candidates) {
+                if (!activeScene->IsCompatibleFurniture(candidate.type)) {
+                    continue;
+                }
+                if (candidate.type.IsBed()) {
+                    matched = candidate;
+                    break;
+                }
+                if (!matched) {
+                    matched = candidate;
+                }
+            }
+            if (!matched) {
+                if (!activeScene->IsCompatibleFurniture(Registry::FurnitureType::None)) {
+                    logger::warn("Reference {:X} is not compatible with active scene {}.", a_ref->GetFormID(), activeScene->id);
+                    return false;
+                }
+                center.SetReference(a_ref, {});
+            } else {
+                center.SetReference(a_ref, *matched);
+            }
         }
         baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
         activeScene->furnitureOffset.Apply(baseCoordinates);
