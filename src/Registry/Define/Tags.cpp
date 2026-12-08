@@ -142,12 +142,13 @@ namespace Registry
         std::erase_if(_annotations, [&](const auto& tag) { return !a_tags.HasTag(tag); });
     }
 
-    void TagData::RemoveAnnotation(const RE::BSFixedString& a_tag)
+    bool TagData::RemoveAnnotation(const RE::BSFixedString& a_tag) const
     {
         const auto where = std::find(_annotations.begin(), _annotations.end(), a_tag);
         if (where == _annotations.end())
-            return;
+            return false;
         _annotations.erase(where);
+        return true;
     }
 
     bool TagData::HasTag(Tag a_tag) const
@@ -195,19 +196,12 @@ namespace Registry
         return std::find(_annotations.begin(), _annotations.end(), a_tag) != _annotations.end();
     }
 
-    void TagData::AddAnnotation(RE::BSFixedString a_tag)
+    bool TagData::AddAnnotation(RE::BSFixedString a_tag) const
     {
         if (std::find(_annotations.begin(), _annotations.end(), a_tag) != _annotations.end())
-            return;
+            return false;
         _annotations.push_back(a_tag);
-    }
-
-    void TagData::ForEachExtra(std::function<bool(const std::string_view)> a_visitor) const
-    {
-        for (auto&& tag : _extratags) {
-            if (a_visitor(tag.data()))
-                return;
-        }
+        return true;
     }
 
     std::vector<RE::BSFixedString> TagData::AsVector() const
@@ -216,7 +210,8 @@ namespace Registry
         for (auto&& [tag_str, tag] : TagTable)
             if (_basetags.all(tag))
                 ret.push_back(tag_str);
-
+        for (auto&& tag : _annotations)
+            ret.push_back(tag);
         return ret;
     }
 
@@ -280,4 +275,18 @@ namespace Registry
         return _tags[TagType::Required].IsEmpty() || a_data.HasTags(_tags[TagType::Required], true);
     }
 
+    void TagData::Save(YAML::Node& a_node) const
+    {
+        for (auto&& anno : _annotations) {
+            a_node.push_back(anno.c_str());
+        }
+    }
+
+    void TagData::Load(const YAML::Node& a_node)
+    {
+        _annotations.clear();
+        for (auto&& anno : a_node) {
+            AddAnnotation(anno.as<std::string>());
+        }
+    }
 }
