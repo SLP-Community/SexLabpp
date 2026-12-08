@@ -4,8 +4,10 @@
 #include "Registry/Util/RayCast/Offsets.h"
 #include "Thread/Interface/FurnSelectMenu.h"
 #include "Util/Navmesh.h"
+#include "Util/WallDetector.h"
 #include "Util/World.h"
 #include <future>
+#include <tuple>
 
 namespace Thread
 {
@@ -163,12 +165,14 @@ namespace Thread
                         promise.set_value(false);
                         return;
                     } else {
-                        const auto [ref, type] = furnitureMap.front();
-                        center.SetReference(ref, type);
-                        if (type.type.Is(Registry::FurnitureType::None)) {
+                        const auto& chosen = furnitureMap.front();
+                        center.SetReference(chosen.ref, chosen.offset, chosen.worldCoordinates);
+                        if (chosen.offset.type.Is(Registry::FurnitureType::None)) {
                             logger::info("Using actor {:X} as center.", centerAct->GetFormID());
+                        } else if (chosen.worldCoordinates) {
+                            logger::info("Using detected {} surface (source {:X}) as center.", chosen.offset.type.ToString(), chosen.displayFormId);
                         } else {
-                            logger::info("Using furniture {:X} with offset {} as center.", ref->GetFormID(), type.type.ToString());
+                            logger::info("Using furniture {:X} with offset {} as center.", chosen.ref->GetFormID(), chosen.offset.type.ToString());
                         }
                     }
                 }
@@ -296,6 +300,7 @@ namespace Thread
         }
 
         std::vector<const RE::TESObjectREFR*> inUseFurniture{};
+        std::vector<RE::NiPoint3> excludedWallPositions{};
         if (const auto processlist = RE::ProcessLists::GetSingleton()) {
             for (const auto& handle : processlist->highActorHandles) {
                 const auto it = handle.get().get();
@@ -309,7 +314,9 @@ namespace Thread
         {
             std::shared_lock lock{ _mInstances };
             for (const auto& inst : instances) {
-                if (const auto usedRef = inst->GetCenterRef()) {
+                if (inst->center.worldCoordinates) {
+                    excludedWallPositions.push_back(inst->center.worldCoordinates->AsNiPoint());
+                } else if (const auto usedRef = inst->GetCenterRef()) {
                     inUseFurniture.push_back(usedRef);
                 }
             }
@@ -351,7 +358,8 @@ namespace Thread
             return RE::BSContainer::ForEachResult::kContinue;
         });
 
-        if (candidates.empty()) {
+        const bool scanWalls = a_furnitureTypes.any(Registry::FurnitureType::Wall);
+        if (candidates.empty() && !scanWalls) {
             return {};
         }
 
@@ -399,10 +407,10 @@ namespace Thread
 
         struct ScoredFurniture
         {
-            RE::TESObjectREFR* ref;
-            Registry::FurnitureOffset offset;
+            FurnitureCandidate candidate;
             float walkDist;
             float bestRefDist;
+            bool isDynamicWall{ false };
         };
         std::vector<ScoredFurniture> scoredResults{};
 
@@ -435,15 +443,48 @@ namespace Thread
                 bestRefDist = std::min(bestRefDist, entry.second);
             }
             for (const auto& [type, entry] : bestPerType) {
-                scoredResults.push_back({ ref, { type, entry.first }, entry.second, bestRefDist });
+                if (type.Is(Registry::FurnitureType::Wall)) {
+                    excludedWallPositions.push_back(entry.first.ApplyReturn(refCoord).AsNiPoint());
+                }
+                scoredResults.push_back({
+                    .candidate = { ref, { type, entry.first }, std::nullopt, ref->GetFormID() },
+                    .walkDist = entry.second,
+                    .bestRefDist = bestRefDist,
+                    .isDynamicWall = false,
+                });
             }
         }
 
+        if (scanWalls && navmesh.HasNavmesh()) {
+            constexpr float EXCLUDED_WALL_DEDUP_SQ = 90.0f * 90.0f;
+            for (const auto& wall : Util::World::FindReachableWalls(navmesh, scanRadius)) {
+                const auto wallPos = wall.coordinates.AsNiPoint();
+                const bool nearExcluded = std::ranges::any_of(excludedWallPositions, [&](const RE::NiPoint3& a_pos) {
+                    return wallPos.GetSquaredDistance(a_pos) <= EXCLUDED_WALL_DEDUP_SQ;
+                });
+                if (nearExcluded) {
+                    continue;
+                }
+                scoredResults.push_back({
+                    .candidate = { a_centerAct, { Registry::FurnitureType::Wall }, wall.coordinates, wall.sourceFormId },
+                    .walkDist = wall.walkDist,
+                    .bestRefDist = wall.walkDist,
+                    .isDynamicWall = true,
+                });
+            }
+        }
+
+        // Authored furniture (beds/chairs/tables) takes priority over generic room walls
+        // unless the actor is already standing right up against a wall or no other furniture exists.
+        constexpr float WALL_IMMEDIATE_RADIUS = 90.0f;
         const auto sortKey = [](const ScoredFurniture& a_item) {
+            const bool deprioritizeWall = a_item.isDynamicWall && a_item.walkDist > WALL_IMMEDIATE_RADIUS;
             return std::tuple{
+                deprioritizeWall,
                 a_item.bestRefDist,
-                a_item.ref->GetFormID(),
-                !a_item.offset.type.IsBed(),
+                a_item.isDynamicWall,
+                a_item.candidate.ref->GetFormID(),
+                !a_item.candidate.offset.type.IsBed(),
                 a_item.walkDist
             };
         };
@@ -454,7 +495,7 @@ namespace Thread
         FurnitureMapping retVal{};
         retVal.reserve(scoredResults.size());
         for (const auto& item : scoredResults) {
-            retVal.emplace_back(item.ref, item.offset);
+            retVal.push_back(item.candidate);
         }
         return retVal;
     }
@@ -465,10 +506,12 @@ namespace Thread
         const auto actName = std::format("{}", a_tmpCenter->GetDisplayFullName());
         const auto actID = std::format("0x{:X}", a_tmpCenter->GetFormID());
         items.emplace_back(actName, "", actID);
-        for (const auto& [ref, offset] : a_furnitures) {
-            const auto itemName = std::format("{}", ref->GetDisplayFullName());
-            const auto itemType = std::format("{}", offset.type.ToString());
-            const auto itemID = std::format("0x{:X}", ref->GetFormID());
+        for (const auto& candidate : a_furnitures) {
+            const bool isDynamicWall = candidate.worldCoordinates.has_value();
+            const auto itemName = isDynamicWall ? std::string{} : std::format("{}", candidate.ref->GetDisplayFullName());
+            const auto itemType = std::format("{}", candidate.offset.type.ToString());
+            const auto formId = candidate.displayFormId ? candidate.displayFormId : (isDynamicWall ? 0u : candidate.ref->GetFormID());
+            const auto itemID = formId ? std::format("0x{:X}", formId) : std::string{};
             items.emplace_back(itemName, itemType, itemID);
         }
         Instance::pendingFurnitureMap = a_furnitures;
@@ -484,12 +527,14 @@ namespace Thread
             logger::info("SetCenterRefSelected: using actor {:X} as center.", Instance::pendingCenterAct->GetFormID());
             center.SetReference(Instance::pendingCenterAct, {});
         } else {
-            const auto [selectedRef, selectedType] = pendingFurnitureMap.at(a_index - 1);
-            center.SetReference(selectedRef, selectedType);
-            if (selectedType.type.Is(Registry::FurnitureType::None)) {
+            const auto selected = pendingFurnitureMap.at(a_index - 1);
+            center.SetReference(selected.ref, selected.offset, selected.worldCoordinates);
+            if (selected.offset.type.Is(Registry::FurnitureType::None)) {
                 logger::info("SetCenterRefSelected: using actor {:X} as center.", pendingCenterAct->GetFormID());
+            } else if (selected.worldCoordinates) {
+                logger::info("SetCenterRefSelected: using detected {} surface (source {:X}) as center.", selected.offset.type.ToString(), selected.displayFormId);
             } else {
-                logger::info("SetCenterRefSelected: using furniture {:X} with offset {} as center.", selectedRef->GetFormID(), selectedType.type.ToString());
+                logger::info("SetCenterRefSelected: using furniture {:X} with offset {} as center.", selected.ref->GetFormID(), selected.offset.type.ToString());
             }
         }
         Instance::pendingFurnitureMap.clear();

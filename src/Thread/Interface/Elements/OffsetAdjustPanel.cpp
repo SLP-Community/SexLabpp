@@ -33,7 +33,7 @@ namespace Thread::Interface
             return;
 
         const auto* center = instance->GetCenterRef();
-        _hasFurnitureCenter = center && !center->IsPlayerRef();
+        _hasFurnitureCenter = !instance->GetFurnitureType().IsNone() || (center && !center->IsPlayerRef());
         _adjustStageOnly = instance->GetThreadProperty<bool>("VarUI_AdjustStage");
         RefreshTargets(a_hud);
         for (auto& target : _targets)

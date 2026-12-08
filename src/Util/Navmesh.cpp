@@ -1,6 +1,11 @@
 #include "Navmesh.h"
 
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
 #include <queue>
+#include <unordered_map>
 #include <unordered_set>
 
 #include "Registry/Util/RayCast.h"
@@ -100,6 +105,7 @@ namespace Util::World
         std::span<const RE::TESObjectREFR* const> a_blockedDoors,
         std::span<const RE::TESObjectREFR* const> a_ignoredRefs) :
       originCell(a_originActor ? a_originActor->GetParentCell() : nullptr),
+      originPos(a_originActor ? a_originActor->GetPosition() : RE::NiPoint3{}),
       blockedDoors(a_blockedDoors.begin(), a_blockedDoors.end()),
       ignoredRefs(a_ignoredRefs.begin(), a_ignoredRefs.end())
     {
@@ -140,7 +146,6 @@ namespace Util::World
             return;
         }
 
-        const auto originPos = a_originActor->GetPosition();
         const auto seedPos = ProjectToNavmesh(a_originActor, originPos, 96.0f).value_or(originPos);
 
         RE::FormID startMeshID = 0;
@@ -262,6 +267,22 @@ namespace Util::World
                     nextMeshID = extra.portal.otherMeshID;
                     nextMesh = meshIt->second;
                     nextTri = extra.portal.triangle;
+                } else if (rawNeighbor >= cur.mesh->triangles.size()) {
+                    const auto& ev0 = cur.mesh->vertices[tri.vertices[edge]].location;
+                    const auto& ev1 = cur.mesh->vertices[tri.vertices[(edge + 1) % 3]].location;
+                    const float dx = ev1.x - ev0.x;
+                    const float dy = ev1.y - ev0.y;
+                    const float edgeLen = std::hypot(dx, dy);
+                    if (edgeLen >= 12.0f) {
+                        const auto mid = (ev0 + ev1) * 0.5f;
+                        const auto& opp = cur.mesh->vertices[tri.vertices[(edge + 2) % 3]].location;
+                        glm::vec2 outward{ -dy / edgeLen, dx / edgeLen };
+                        if (glm::dot(outward, glm::vec2{ opp.x - mid.x, opp.y - mid.y }) > 0.0f) {
+                            outward = -outward;
+                        }
+                        boundaryEdges.push_back({ ev0, ev1, mid, cur.entryPoint, outward, cur.dist });
+                    }
+                    continue;
                 }
 
                 if (!nextMesh || nextTri >= nextMesh->triangles.size()) {

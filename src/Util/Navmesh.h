@@ -21,6 +21,16 @@ namespace Util::World
     class NavmeshReachability
     {
       public:
+        struct BoundaryEdge
+        {
+            RE::NiPoint3 v0;
+            RE::NiPoint3 v1;
+            RE::NiPoint3 mid;
+            RE::NiPoint3 entryPoint;
+            glm::vec2 outward;
+            float triWalkDist;
+        };
+
         NavmeshReachability(
             RE::Actor* a_originActor,
             float a_maxWalkDistance,
@@ -28,6 +38,10 @@ namespace Util::World
             std::span<const RE::TESObjectREFR* const> a_ignoredRefs);
 
         [[nodiscard]] bool HasNavmesh() const noexcept { return hasNavmesh; }
+        [[nodiscard]] RE::TESObjectCELL* GetOriginCell() const noexcept { return originCell; }
+        [[nodiscard]] const RE::NiPoint3& GetOriginPos() const noexcept { return originPos; }
+        [[nodiscard]] std::span<const RE::TESObjectREFR* const> GetIgnoredRefs() const noexcept { return ignoredRefs; }
+        [[nodiscard]] std::span<const BoundaryEdge> GetBoundaryEdges() const noexcept { return boundaryEdges; }
 
         [[nodiscard]] std::optional<float> GetWalkDistance(
             const RE::NiPoint3& a_targetPos,
@@ -58,9 +72,11 @@ namespace Util::World
             std::span<const RE::TESObjectREFR* const> a_refFilter) const;
 
         RE::TESObjectCELL* originCell{ nullptr };
+        RE::NiPoint3 originPos{};
         std::vector<const RE::TESObjectREFR*> blockedDoors;
         std::vector<const RE::TESObjectREFR*> ignoredRefs;
         std::vector<ReachedTriangle> reached;
+        std::vector<BoundaryEdge> boundaryEdges;
         bool hasNavmesh{ false };
     };
 }

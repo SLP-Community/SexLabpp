@@ -26,7 +26,15 @@ namespace Thread
             Total
         };
 
-        using FurnitureMapping = std::vector<std::pair<RE::TESObjectREFR*, Registry::FurnitureOffset>>;
+        struct FurnitureCandidate
+        {
+            RE::TESObjectREFR* ref{ nullptr };
+            Registry::FurnitureOffset offset{};
+            std::optional<Registry::Coordinate> worldCoordinates{};
+            RE::FormID displayFormId{ 0 };
+        };
+
+        using FurnitureMapping = std::vector<FurnitureCandidate>;
         using SceneMapping = std::array<std::vector<const Registry::Scene*>, SceneType::Total>;
 
       public:
@@ -48,11 +56,16 @@ namespace Thread
               alias(alias) {}
             ~Center() = default;
 
-            void SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset);
-            RE::TESObjectREFR* GetRef() { return alias->GetReference(); }
+            void SetReference(
+                RE::TESObjectREFR* a_ref,
+                Registry::FurnitureOffset a_offset,
+                std::optional<Registry::Coordinate> a_worldCoord = std::nullopt);
+            RE::TESObjectREFR* GetRef() const { return alias->GetReference(); }
+            Registry::Coordinate GetBaseCoordinates() const;
 
             RE::BGSRefAlias* alias;
             Registry::FurnitureOffset offset{};
+            std::optional<Registry::Coordinate> worldCoordinates{};
             const Registry::FurnitureDetails* details{ nullptr };
         };
 

@@ -83,12 +83,27 @@ namespace Thread
         Script::DispatchMethodCall(handle, "ContinueSetup", callbackPtr, std::move(a_result));
     }
 
-    void Instance::Center::SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset)
+    void Instance::Center::SetReference(
+        RE::TESObjectREFR* a_ref,
+        Registry::FurnitureOffset a_offset,
+        std::optional<Registry::Coordinate> a_worldCoord)
     {
         assert(alias && a_ref);
         alias->ForceRefTo(a_ref);
         offset = a_offset;
-        details = Registry::Library::GetSingleton()->GetFurnitureDetails(a_ref);
+        worldCoordinates = a_worldCoord;
+        details = a_worldCoord ? nullptr : Registry::Library::GetSingleton()->GetFurnitureDetails(a_ref);
+    }
+
+    Registry::Coordinate Instance::Center::GetBaseCoordinates() const
+    {
+        if (worldCoordinates) {
+            return *worldCoordinates;
+        }
+        if (const auto* ref = GetRef()) {
+            return offset.offset.ApplyReturn(ref);
+        }
+        return {};
     }
 
     void Instance::AdvanceScene(const Registry::Stage* a_nextStage)
@@ -149,7 +164,7 @@ namespace Thread
         for (auto&& p : positions) {
             p.uniquePermutations = static_cast<uint8_t>(uniquePositions[p.data.GetActor()].size());
         }
-        baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+        baseCoordinates = center.GetBaseCoordinates();
         activeScene->furnitureOffset.Apply(baseCoordinates);
         activeAssignment = assignments.begin();
 
@@ -237,7 +252,7 @@ namespace Thread
             logger::error("ReplaceCenterRef is not on valid thread, this should never happen and can cause random CTD/freezes");
         }
         assert(a_ref);
-        if (a_ref == center.GetRef() && !a_ref->IsPlayerRef()) {
+        if (a_ref == center.GetRef() && !center.worldCoordinates && !a_ref->IsPlayerRef()) {
             return false;
         }
         if (!activeScene || !activeStage) {
@@ -289,7 +304,7 @@ namespace Thread
                 center.SetReference(a_ref, *matched);
             }
         }
-        baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+        baseCoordinates = center.GetBaseCoordinates();
         activeScene->furnitureOffset.Apply(baseCoordinates);
         AdvanceScene(activeStage);
         return true;
@@ -305,7 +320,7 @@ namespace Thread
             Registry::Library::GetSingleton()->EditScene(activeScene, [&](Registry::Scene* scene) {
                 scene->furnitureOffset.SetOffset(value, axis);
             });
-            baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+            baseCoordinates = center.GetBaseCoordinates();
             activeScene->furnitureOffset.Apply(baseCoordinates);
             RealignActors();
 
@@ -341,7 +356,7 @@ namespace Thread
         Registry::Library::GetSingleton()->EditScene(activeScene, [&](Registry::Scene* scene) {
             if (hasFurn) {
                 scene->furnitureOffset.ResetOffset();
-                baseCoordinates = center.offset.offset.ApplyReturn(center.GetRef());
+                baseCoordinates = center.GetBaseCoordinates();
                 scene->furnitureOffset.Apply(baseCoordinates);
             }
             scene->ForEachStage([](Registry::Stage* stage) {
