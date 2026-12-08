@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include "Transform.h"
 
 namespace Registry
@@ -95,8 +97,19 @@ namespace Registry
           data({ { a_type, a_coordinate } }) {}
         ~FurnitureDetails() = default;
 
-        std::vector<FurnitureOffset> GetCoordinatesInBound(RE::TESObjectREFR* a_ref, REX::EnumSet<FurnitureType::Value> a_filter) const;
-        std::vector<FurnitureOffset> GetClosestCoordinatesInBound(RE::TESObjectREFR* a_ref, REX::EnumSet<FurnitureType::Value> a_filter, RE::TESObjectREFR* a_center) const;
+        std::vector<FurnitureOffset> GetCoordinatesInBound(
+            RE::TESObjectREFR* a_ref,
+            REX::EnumSet<FurnitureType::Value> a_filter,
+            std::span<const RE::TESObjectREFR* const> a_ignoredRefs = {}) const;
+        std::vector<FurnitureOffset> GetClosestCoordinatesInBound(
+            RE::TESObjectREFR* a_ref,
+            REX::EnumSet<FurnitureType::Value> a_filter,
+            RE::TESObjectREFR* a_center,
+            std::span<const RE::TESObjectREFR* const> a_ignoredRefs = {}) const;
+        std::vector<FurnitureOffset> GetClosestCoordinates(
+            RE::TESObjectREFR* a_ref,
+            REX::EnumSet<FurnitureType::Value> a_filter,
+            RE::TESObjectREFR* a_center) const;
 
         template <typename T, typename S>
         bool HasType(T a_container, S a_projection) const

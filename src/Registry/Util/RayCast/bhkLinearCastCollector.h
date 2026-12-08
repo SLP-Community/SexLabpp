@@ -50,13 +50,23 @@ namespace SkyrimSE
         {
             results.clear();
             objectFilter.clear();
+            refFilter.clear();
             m_hitFraction = 0.0f;
             m_earlyOutHitFraction = 1.0f;
         }
 
         inline void addFilter(const RE::NiAVObject* obj) noexcept
         {
-            objectFilter.push_back(obj);
+            if (obj) {
+                objectFilter.push_back(obj);
+            }
+        }
+
+        inline void addRefFilter(const RE::TESObjectREFR* ref) noexcept
+        {
+            if (ref) {
+                refFilter.push_back(ref);
+            }
         }
 
         virtual void addRayHit(bhkShapeList* list, const bhkAllCdPointTempResult* hitInfo)
@@ -76,12 +86,19 @@ namespace SkyrimSE
                 const uint64_t m = 1ULL << static_cast<uint64_t>(hitResult.hit->flags & 0x7F);
                 constexpr uint64_t filter = 0x40122716;  //@TODO
                 if ((m & filter) != 0) {
-                    if (objectFilter.size() > 0)
-                        for (const auto obj : objectFilter) {
-                            typedef RE::NiAVObject* (*GetUserData)(SkyrimSE::bhkShapeList*);
-                            if (REL::Relocation<GetUserData>(Offsets::GetNiAVObject)(hitResult.hit) == obj)
-                                return;
+                    if (!objectFilter.empty() || !refFilter.empty()) {
+                        typedef RE::NiAVObject* (*GetUserData)(SkyrimSE::bhkShapeList*);
+                        const RE::NiAVObject* av = REL::Relocation<GetUserData>(Offsets::GetNiAVObject)(hitResult.hit);
+                        if (!objectFilter.empty() && std::ranges::contains(objectFilter, av)) {
+                            return;
                         }
+                        if (!refFilter.empty()) {
+                            const RE::TESObjectREFR* hitRef = av ? av->GetUserData() : nullptr;
+                            if (hitRef && std::ranges::contains(refFilter, hitRef)) {
+                                return;
+                            }
+                        }
+                    }
 
                     // We only want further hits to be closer than this
                     m_earlyOutHitFraction = hitResult.hitFraction;
@@ -115,6 +132,7 @@ namespace SkyrimSE
 
         std::vector<bhkRayHitResult> results;
         std::vector<const RE::NiAVObject*> objectFilter;
+        std::vector<const RE::TESObjectREFR*> refFilter;
     };
 
     typedef __declspec(align(16)) struct hkpRayCastInfo

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 // https://gitlab.com/Shrimperator/skyrim-mod-betterthirdpersonselection/-/blob/main/src/SmoothCamStuff/RayCast.h?ref_type=heads
 
 /* From SmoothCam */
@@ -80,4 +82,10 @@ namespace Raycast
     RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end) noexcept;
     RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end, std::initializer_list<const RE::TESObjectREFR*> a_filter) noexcept;
     RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end, const std::vector<RE::NiAVObject*>& a_filter) noexcept;
+    RayResult hkpCastRay(
+        const glm::vec4& start,
+        const glm::vec4& end,
+        std::span<const RE::NiAVObject* const> a_objectFilter,
+        std::span<const RE::TESObjectREFR* const> a_refFilter,
+        RE::TESObjectCELL* a_cell = nullptr) noexcept;
 }
