@@ -3,6 +3,7 @@
 #include "Registry/Util/RayCast.h"
 #include "Registry/Util/RayCast/Offsets.h"
 #include "Thread/Interface/FurnSelectMenu.h"
+#include "Util/Navmesh.h"
 #include "Util/World.h"
 #include <future>
 

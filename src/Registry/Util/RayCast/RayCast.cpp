@@ -131,6 +131,8 @@ Raycast::RayResult Raycast::hkpCastRay(
     if (!best.hit)
         return result;
 
+    result.rayNormal = glm::vec4(best.normal, 0.0f);
+
     typedef RE::NiAVObject* (*_GetUserData)(SkyrimSE::bhkShapeList*);
     auto getAVObject = REL::Relocation<_GetUserData>(Offsets::GetNiAVObject);
     auto av = getAVObject(best.hit);
