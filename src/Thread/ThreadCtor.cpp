@@ -139,10 +139,16 @@ namespace Thread
         const auto sceneTypes = std::ranges::fold_left(prioScenes, REX::EnumSet{ Registry::FurnitureType::None }, [](auto&& acc, const auto& it) {
             return acc | it->GetFurnitureTypes();
         });
+        const bool allRequireFurniture = std::ranges::all_of(prioScenes, [](const auto* a_scene) {
+            return a_scene->RequiresFurniture();
+        });
         FurnitureMapping furnitureMap;
         std::promise<bool> promise;
         auto future = promise.get_future();
-        const auto selectionMethod = GetSelectionMethod(furniturePreference);
+        auto selectionMethod = GetSelectionMethod(furniturePreference);
+        if (allRequireFurniture && furniturePreference != FurniturePreference::Disallow && selectionMethod == CenterSelection::Actor) {
+            selectionMethod = CenterSelection::Furniture;
+        }
         SKSE::GetTaskInterface()->AddTask([&]() mutable {
             if (((bool (*)(void))Offsets::NotOnGameThread.address())()) {
                 logger::error("Task is not on valid thread, this should never happen and can cause random CTD/freezes");
@@ -314,6 +320,9 @@ namespace Thread
         {
             std::shared_lock lock{ _mInstances };
             for (const auto& inst : instances) {
+                if (inst->isEnding) {
+                    continue;
+                }
                 if (inst->center.worldCoordinates) {
                     excludedWallPositions.push_back(inst->center.worldCoordinates->AsNiPoint());
                 } else if (const auto usedRef = inst->GetCenterRef()) {

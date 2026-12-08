@@ -221,6 +221,7 @@ namespace Thread
         bool playerDialoguePending{ false };
         bool playerSheatheActionSubmitted{ false };
         bool playerSheathePending{ false };
+        bool isEnding{ false };
         float animationPlaybackSpeed{ 1.0f };
         FixedLengthTimer fixedLengthTimer{};
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include "Registry/Util/RayCast.h"
@@ -13,16 +14,18 @@ namespace Util::World
     {
         constexpr float PROBE_BACKSET = 8.0f;
         constexpr float PROBE_MAX_DIST = 72.0f;
-        constexpr float WALL_HALF_WIDTH = 20.0f;
+        constexpr float WALL_HALF_WIDTH = 24.0f;
         constexpr float HEIGHT_LOW = 45.0f;
+        constexpr float HEIGHT_MID = 70.0f;
         constexpr float HEIGHT_HIGH = 95.0f;
         constexpr float MAX_NORMAL_Z = 0.2f;
         constexpr float MIN_NORMAL_DOT = 0.96f;
         constexpr float MAX_PLANE_DEV = 5.0f;
 
-        constexpr float FLOOR_SNAP_OFFSET = 18.0f;
         constexpr float FLOOR_SNAP_RANGE = 48.0f;
-        constexpr float FLOOR_MAX_DELTA = 24.0f;
+        constexpr float FLOOR_MAX_DELTA = 20.0f;
+        constexpr float FLOOR_MIN_NORMAL_Z = 0.94f;
+        constexpr float FLOOR_MAX_SPREAD = 6.0f;
 
         constexpr float FRONT_STAND_OFFSET = 26.0f;
         constexpr float FRONT_CLEAR_DEPTH = 48.0f;
@@ -110,7 +113,7 @@ namespace Util::World
             return false;
         }
 
-        float ResolveFloorZ(
+        std::optional<float> ProbeFloorPoint(
             const glm::vec2& a_xy,
             float a_navmeshZ,
             std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
@@ -119,21 +122,71 @@ namespace Util::World
             glm::vec4 top{ a_xy.x, a_xy.y, a_navmeshZ + FLOOR_SNAP_RANGE, 0.0f };
             const glm::vec4 bottom{ a_xy.x, a_xy.y, a_navmeshZ - FLOOR_SNAP_RANGE, 0.0f };
             std::vector<const RE::NiAVObject*> hitObjects;
-            constexpr int maxSteps = 4;
+            constexpr int maxSteps = 6;
             for (int step = 0; step < maxSteps; ++step) {
                 const auto res = Raycast::hkpCastRay(top, bottom, hitObjects, a_ignoredRefs, a_cell);
                 if (!res.hit) {
-                    return a_navmeshZ;
+                    return std::nullopt;
                 }
                 const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
                 const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
+                if (base && base->Is(RE::FormType::Furniture, RE::FormType::Container, RE::FormType::Door, RE::FormType::Activator, RE::FormType::Tree)) {
+                    return std::nullopt;
+                }
                 if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic)) {
-                    return std::abs(res.hitPos.z - a_navmeshZ) <= FLOOR_MAX_DELTA ? res.hitPos.z : a_navmeshZ;
+                    const auto normal = glm::vec3(res.rayNormal);
+                    const float nLen = glm::length(normal);
+                    if (nLen < 1e-4f || (std::abs(normal.z) / nLen) < FLOOR_MIN_NORMAL_Z) {
+                        return std::nullopt;
+                    }
+                    if (std::abs(res.hitPos.z - a_navmeshZ) > FLOOR_MAX_DELTA) {
+                        return std::nullopt;
+                    }
+                    return res.hitPos.z;
                 }
                 hitObjects.push_back(res.hitObject);
                 top = res.hitPos;
             }
-            return a_navmeshZ;
+            return std::nullopt;
+        }
+
+        // Verifies level, unobstructed floor across the full actor standing footprint in front of the wall.
+        std::optional<float> ResolveFlatFloorZ(
+            const glm::vec2& a_wallXY,
+            float a_navmeshZ,
+            const glm::vec2& a_wallNormal,
+            const glm::vec2& a_wallTangent,
+            std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
+            RE::TESObjectCELL* a_cell)
+        {
+            const std::array<glm::vec2, 7> samples{ {
+                a_wallXY + a_wallNormal * 14.0f,
+                a_wallXY + a_wallNormal * 28.0f,
+                a_wallXY + a_wallNormal * 46.0f,
+                a_wallXY + a_wallNormal * 18.0f - a_wallTangent * 18.0f,
+                a_wallXY + a_wallNormal * 18.0f + a_wallTangent * 18.0f,
+                a_wallXY + a_wallNormal * 40.0f - a_wallTangent * 18.0f,
+                a_wallXY + a_wallNormal * 40.0f + a_wallTangent * 18.0f,
+            } };
+
+            float minZ = std::numeric_limits<float>::max();
+            float maxZ = std::numeric_limits<float>::lowest();
+            float midCenterZ = a_navmeshZ;
+            for (std::size_t i = 0; i < samples.size(); ++i) {
+                const auto hitZ = ProbeFloorPoint(samples[i], a_navmeshZ, a_ignoredRefs, a_cell);
+                if (!hitZ) {
+                    return std::nullopt;
+                }
+                minZ = std::min(minZ, *hitZ);
+                maxZ = std::max(maxZ, *hitZ);
+                if (i == 1) {
+                    midCenterZ = *hitZ;
+                }
+            }
+            if ((maxZ - minZ) > FLOOR_MAX_SPREAD) {
+                return std::nullopt;
+            }
+            return midCenterZ;
         }
 
         bool HasFrontClearance(
@@ -149,19 +202,23 @@ namespace Util::World
             const glm::vec2 rightXY = standXY + a_wallTangent * FRONT_HALF_WIDTH;
             const glm::vec2 nearWallXY = a_wallXY + a_wallNormal * 8.0f;
             const glm::vec2 farRoomXY = a_wallXY + a_wallNormal * FRONT_CLEAR_DEPTH;
+            const glm::vec2 lateralOffset = a_wallTangent * FRONT_HALF_WIDTH;
 
             const float zLow = a_floorZ + FRONT_LOW_Z;
             const float zLowDepth = a_floorZ + FRONT_LOW_DEPTH_Z;
             const float zHigh = a_floorZ + FRONT_HIGH_Z;
             const float zMid = a_floorZ + FRONT_MID_Z;
 
-            const std::array<std::pair<glm::vec4, glm::vec4>, 6> rays{ {
+            const std::array<std::pair<glm::vec4, glm::vec4>, 9> rays{ {
                 { { standXY.x, standXY.y, zLow, 0.0f }, { standXY.x, standXY.y, zHigh, 0.0f } },
                 { { leftXY.x, leftXY.y, zLow, 0.0f }, { leftXY.x, leftXY.y, zHigh, 0.0f } },
                 { { rightXY.x, rightXY.y, zLow, 0.0f }, { rightXY.x, rightXY.y, zHigh, 0.0f } },
                 { { leftXY.x, leftXY.y, zMid, 0.0f }, { rightXY.x, rightXY.y, zMid, 0.0f } },
+                { { leftXY.x, leftXY.y, zLowDepth, 0.0f }, { rightXY.x, rightXY.y, zLowDepth, 0.0f } },
                 { { nearWallXY.x, nearWallXY.y, zMid, 0.0f }, { farRoomXY.x, farRoomXY.y, zMid, 0.0f } },
                 { { nearWallXY.x, nearWallXY.y, zLowDepth, 0.0f }, { farRoomXY.x, farRoomXY.y, zLowDepth, 0.0f } },
+                { { nearWallXY.x - lateralOffset.x, nearWallXY.y - lateralOffset.y, zLowDepth, 0.0f }, { farRoomXY.x - lateralOffset.x, farRoomXY.y - lateralOffset.y, zLowDepth, 0.0f } },
+                { { nearWallXY.x + lateralOffset.x, nearWallXY.y + lateralOffset.y, zLowDepth, 0.0f }, { farRoomXY.x + lateralOffset.x, farRoomXY.y + lateralOffset.y, zLowDepth, 0.0f } },
             } };
 
             return std::ranges::all_of(rays, [&](const auto& a_ray) {
@@ -280,17 +337,21 @@ namespace Util::World
                 continue;
             }
 
-            // Verify a flat, full-height wall patch (+/-WALL_HALF_WIDTH along tangent, waist to upper chest)
-            const std::array<std::pair<float, float>, 5> patchSamples{ {
+            // Verify a flat, full-height wall patch (+/-WALL_HALF_WIDTH along tangent, waist/chest/upper chest)
+            const std::array<std::pair<float, float>, 8> patchSamples{ {
+                { 0.0f, HEIGHT_MID },
                 { 0.0f, HEIGHT_HIGH },
                 { -WALL_HALF_WIDTH, HEIGHT_LOW },
+                { -WALL_HALF_WIDTH, HEIGHT_MID },
                 { -WALL_HALF_WIDTH, HEIGHT_HIGH },
                 { WALL_HALF_WIDTH, HEIGHT_LOW },
+                { WALL_HALF_WIDTH, HEIGHT_MID },
                 { WALL_HALF_WIDTH, HEIGHT_HIGH },
             } };
 
-            const bool flatWall = std::ranges::all_of(patchSamples, [&](const auto& a_sample) {
-                const auto [lateral, height] = a_sample;
+            float outermostOffset = 0.0f;
+            bool flatWall = true;
+            for (const auto [lateral, height] : patchSamples) {
                 const glm::vec2 baseXY = wallXY + wallTangent * lateral;
                 const glm::vec2 rayFrom = baseXY + wallNormal * 24.0f;
                 const glm::vec2 rayTo = baseXY - wallNormal * 16.0f;
@@ -300,29 +361,32 @@ namespace Util::World
                     { rayTo.x, rayTo.y, z, 0.0f },
                     ignoredRefs,
                     cell);
-                if (!hit) {
-                    return false;
+                if (!hit || glm::dot(hit->normal, wallNormal3) < MIN_NORMAL_DOT) {
+                    flatWall = false;
+                    break;
                 }
-                if (glm::dot(hit->normal, wallNormal3) < MIN_NORMAL_DOT) {
-                    return false;
+                const float signedOffset = glm::dot(hit->pos - centerHit->pos, wallNormal3);
+                if (std::abs(signedOffset) > MAX_PLANE_DEV) {
+                    flatWall = false;
+                    break;
                 }
-                const float planeDeviation = std::abs(glm::dot(hit->pos - centerHit->pos, wallNormal3));
-                return planeDeviation <= MAX_PLANE_DEV;
-            });
+                outermostOffset = std::max(outermostOffset, signedOffset);
+            }
             if (!flatWall) {
                 continue;
             }
 
-            const float floorZ = ResolveFloorZ(wallXY + wallNormal * FLOOR_SNAP_OFFSET, probe.sample.z, ignoredRefs, cell);
-            if (!HasFrontClearance(wallXY, floorZ, wallNormal, wallTangent, ignoredRefs, cell)) {
+            const glm::vec2 wallSurfaceXY = wallXY + wallNormal * outermostOffset;
+            const auto floorZ = ResolveFlatFloorZ(wallSurfaceXY, probe.sample.z, wallNormal, wallTangent, ignoredRefs, cell);
+            if (!floorZ || !HasFrontClearance(wallSurfaceXY, *floorZ, wallNormal, wallTangent, ignoredRefs, cell)) {
                 continue;
             }
 
             const float facingWallRot = std::atan2(-wallNormal.x, -wallNormal.y);
-            const float wallWalkDist = probe.walkDist + glm::distance(sampleXY, wallXY);
-            acceptedPlanes.emplace_back(wallXY, wallNormal);
+            const float wallWalkDist = probe.walkDist + glm::distance(sampleXY, wallSurfaceXY);
+            acceptedPlanes.emplace_back(wallSurfaceXY, wallNormal);
             results.push_back({
-                .coordinates = Registry::Coordinate{ wallXY.x, wallXY.y, floorZ, facingWallRot },
+                .coordinates = Registry::Coordinate{ wallSurfaceXY.x, wallSurfaceXY.y, *floorZ, facingWallRot },
                 .walkDist = wallWalkDist,
                 .sourceFormId = centerHit->formId,
             });

@@ -235,6 +235,9 @@ namespace Util::World
             const auto& cv1 = cur.mesh->vertices[tri.vertices[1]].location;
             const auto& cv2 = cur.mesh->vertices[tri.vertices[2]].location;
             const auto curCentroid = (cv0 + cv1 + cv2) / 3.0f;
+            const auto triCross = (cv1 - cv0).Cross(cv2 - cv0);
+            const float triCrossLen = triCross.Length();
+            const bool flatTriangle = triCrossLen > 1e-4f && (std::abs(triCross.z) / triCrossLen) >= 0.94f;
 
             reached.push_back({
                 .v0 = cv0,
@@ -268,19 +271,21 @@ namespace Util::World
                     nextMesh = meshIt->second;
                     nextTri = extra.portal.triangle;
                 } else if (rawNeighbor >= cur.mesh->triangles.size()) {
-                    const auto& ev0 = cur.mesh->vertices[tri.vertices[edge]].location;
-                    const auto& ev1 = cur.mesh->vertices[tri.vertices[(edge + 1) % 3]].location;
-                    const float dx = ev1.x - ev0.x;
-                    const float dy = ev1.y - ev0.y;
-                    const float edgeLen = std::hypot(dx, dy);
-                    if (edgeLen >= 12.0f) {
-                        const auto mid = (ev0 + ev1) * 0.5f;
-                        const auto& opp = cur.mesh->vertices[tri.vertices[(edge + 2) % 3]].location;
-                        glm::vec2 outward{ -dy / edgeLen, dx / edgeLen };
-                        if (glm::dot(outward, glm::vec2{ opp.x - mid.x, opp.y - mid.y }) > 0.0f) {
-                            outward = -outward;
+                    if (flatTriangle) {
+                        const auto& ev0 = cur.mesh->vertices[tri.vertices[edge]].location;
+                        const auto& ev1 = cur.mesh->vertices[tri.vertices[(edge + 1) % 3]].location;
+                        const float dx = ev1.x - ev0.x;
+                        const float dy = ev1.y - ev0.y;
+                        const float edgeLen = std::hypot(dx, dy);
+                        if (edgeLen >= 12.0f && std::abs(ev1.z - ev0.z) <= edgeLen * 0.25f) {
+                            const auto mid = (ev0 + ev1) * 0.5f;
+                            const auto& opp = cur.mesh->vertices[tri.vertices[(edge + 2) % 3]].location;
+                            glm::vec2 outward{ -dy / edgeLen, dx / edgeLen };
+                            if (glm::dot(outward, glm::vec2{ opp.x - mid.x, opp.y - mid.y }) > 0.0f) {
+                                outward = -outward;
+                            }
+                            boundaryEdges.push_back({ ev0, ev1, mid, cur.entryPoint, outward, cur.dist });
                         }
-                        boundaryEdges.push_back({ ev0, ev1, mid, cur.entryPoint, outward, cur.dist });
                     }
                     continue;
                 }
