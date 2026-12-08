@@ -1,7 +1,6 @@
 #include "Thread.h"
 
 #include "Registry/Util/RayCast.h"
-#include "Registry/Util/RayCast/ObjectBound.h"
 #include "Registry/Util/RayCast/Offsets.h"
 #include "Thread/Interface/FurnSelectMenu.h"
 #include "Util/World.h"
@@ -251,29 +250,63 @@ namespace Thread
 
     Instance::FurnitureMapping Instance::GetUniqueFurnituesOfTypeInBound(RE::Actor* a_centerAct, REX::EnumSet<Registry::FurnitureType::Value> a_furnitureTypes)
     {
-        std::vector<RE::TESObjectREFR*> inUseFurniture{};
-        const auto processlist = RE::ProcessLists::GetSingleton();
-        for (auto&& handle : processlist->highActorHandles) {
-            const auto it = handle.get().get();
-            if (!it || GetPosition(it))
-                continue;
-            if (const auto furni = it->GetOccupiedFurniture().get()) {
-                inUseFurniture.push_back(furni.get());
+        if (!a_centerAct) {
+            return {};
+        }
+
+        std::vector<const RE::TESObjectREFR*> ignoredRefs{};
+        ignoredRefs.reserve(positions.size());
+        for (const auto& p : positions) {
+            if (const auto act = p.data.GetActor()) {
+                ignoredRefs.push_back(act);
             }
         }
-        std::vector<std::pair<RE::TESObjectREFR*, glm::vec4>> raycastStart{};
-        for (auto&& p : positions) {
-            auto act = p.data.GetActor();
-            assert(act);
-            auto head = act->GetNodeByName("NPC Head [Head]");
-            if (!head)
-                continue;
-            auto& t = head->world.translate;
-            raycastStart.emplace_back(act, glm::vec4{ t.x, t.y, t.z, 0.0f });
+
+        std::vector<const RE::TESObjectREFR*> inUseFurniture{};
+        if (const auto processlist = RE::ProcessLists::GetSingleton()) {
+            for (const auto& handle : processlist->highActorHandles) {
+                const auto it = handle.get().get();
+                if (!it || GetPosition(it))
+                    continue;
+                if (const auto furni = it->GetOccupiedFurniture().get()) {
+                    inUseFurniture.push_back(furni.get());
+                }
+            }
         }
-        FurnitureMapping retVal{};
+        {
+            std::shared_lock lock{ _mInstances };
+            for (const auto& inst : instances) {
+                if (const auto usedRef = inst->GetCenterRef()) {
+                    inUseFurniture.push_back(usedRef);
+                }
+            }
+        }
+
+        const float scanRadius = Settings::fFurnitureScanRadius;
+        const float scanRadiusSq = scanRadius * scanRadius;
+        const float maxWalkDistance = std::max(scanRadius * 1.5f, scanRadius);
+        const auto centerPos = a_centerAct->GetPosition();
         const auto library = Registry::Library::GetSingleton();
-        Util::ForEachObjectInRange(a_centerAct, Settings::fFurnitureScanRadius, [&](RE::TESObjectREFR* a_ref) {
+
+        struct CandidateRef
+        {
+            RE::TESObjectREFR* ref;
+            const Registry::FurnitureDetails* details;
+        };
+        std::vector<CandidateRef> candidates{};
+        std::vector<const RE::TESObjectREFR*> blockedDoors{};
+
+        Util::ForEachObjectInRange(a_centerAct, maxWalkDistance, [&](RE::TESObjectREFR* a_ref) {
+            if (!a_ref || a_ref->IsDisabled() || a_ref->IsDeleted()) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            if (Util::World::IsBlockingDoor(a_ref)) {
+                blockedDoors.push_back(a_ref);
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            if (a_ref->IsDestroyed() || centerPos.GetSquaredDistance(a_ref->GetPosition()) > scanRadiusSq) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
             if (std::ranges::contains(inUseFurniture, a_ref)) {
                 return RE::BSContainer::ForEachResult::kContinue;
             }
@@ -281,45 +314,115 @@ namespace Thread
             if (!details || details->GetTypes().none(a_furnitureTypes.get())) {
                 return RE::BSContainer::ForEachResult::kContinue;
             }
-            const auto coordinates = details->GetClosestCoordinatesInBound(a_ref, a_furnitureTypes, a_centerAct);
-            if (coordinates.empty()) {
-                return RE::BSContainer::ForEachResult::kContinue;
+            candidates.push_back({ a_ref, details });
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+
+        if (candidates.empty()) {
+            return {};
+        }
+
+        const Util::World::NavmeshReachability navmesh{ a_centerAct, maxWalkDistance, blockedDoors, ignoredRefs };
+        const auto fallbackReachDistance = [&](const RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_targetPos) -> std::optional<float> {
+            std::vector<const RE::TESObjectREFR*> refFilter;
+            refFilter.reserve(1 + ignoredRefs.size());
+            refFilter.push_back(a_ref);
+            for (const auto* ignored : ignoredRefs) {
+                if (ignored && ignored != a_ref) {
+                    refFilter.push_back(ignored);
+                }
             }
-            auto obj = a_ref->Get3D();
-            auto node = obj ? obj->AsNode() : nullptr;
-            auto box = node ? ObjectBound::MakeBoundingBox(node) : std::nullopt;
-            if (!box) {
-                return RE::BSContainer::ForEachResult::kContinue;
-            }
-            const auto endPoint = glm::vec4(box->GetCenterWorld(), 0.0f);
-            const auto isReachable = std::ranges::any_of(raycastStart, [&](auto&& it) {
-                auto [startRef, startPoint] = it;
-                std::vector<RE::NiAVObject*> filterList{ a_ref->Get3D(), startRef->Get3D() };
-                do {
-                    auto res = Raycast::hkpCastRay(startPoint, endPoint, filterList);
+            auto* cell = a_ref->GetParentCell();
+            const glm::vec4 endPoint{ a_targetPos.x, a_targetPos.y, a_targetPos.z + 32.0f, 0.0f };
+            const bool reachable = std::ranges::any_of(positions, [&](const Position& a_pos) {
+                const auto act = a_pos.data.GetActor();
+                if (!act) {
+                    return false;
+                }
+                const auto actPos = act->GetPosition();
+                glm::vec4 startPoint{ actPos.x, actPos.y, actPos.z + 56.0f, 0.0f };
+                std::vector<const RE::NiAVObject*> hitObjects;
+                constexpr int maxSteps = 8;
+                for (int step = 0; step < maxSteps; ++step) {
+                    const auto res = Raycast::hkpCastRay(startPoint, endPoint, hitObjects, refFilter, cell);
                     if (!res.hit) {
                         return true;
                     }
-                    auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-                    auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
+                    const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
+                    const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
                     if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture)) {
-                        break;
+                        return false;
                     }
-                    if (base->Is(RE::FormType::Door) && hitRef->IsLocked()) {
-                        break;
+                    if (base->Is(RE::FormType::Door) && Util::World::IsBlockingDoor(hitRef)) {
+                        return false;
                     }
-                    filterList.push_back(res.hitObject);
+                    hitObjects.push_back(res.hitObject);
                     startPoint = res.hitPos;
-                } while (true);
+                }
                 return false;
             });
-            if (isReachable) {
-                for (auto&& coordinate : coordinates) {
-                    retVal.emplace_back(a_ref, coordinate);
+            return reachable ? std::optional<float>{ centerPos.GetDistance(a_targetPos) } : std::nullopt;
+        };
+
+        struct ScoredFurniture
+        {
+            RE::TESObjectREFR* ref;
+            Registry::FurnitureOffset offset;
+            float walkDist;
+            float bestRefDist;
+        };
+        std::vector<ScoredFurniture> scoredResults{};
+
+        for (const auto& [ref, details] : candidates) {
+            const auto validOffsets = details->GetCoordinatesInBound(ref, a_furnitureTypes, ignoredRefs);
+            if (validOffsets.empty()) {
+                continue;
+            }
+            const Registry::Coordinate refCoord{ ref };
+            std::map<Registry::FurnitureType, std::pair<Registry::Coordinate, float>> bestPerType{};
+            for (const auto& [type, offset] : validOffsets) {
+                const auto worldPos = offset.ApplyReturn(refCoord).AsNiPoint();
+                const float snapRadius = type.IsBed() ? 110.0f : 80.0f;
+                const auto walkDist = navmesh.HasNavmesh() ?
+                                          navmesh.GetWalkDistance(worldPos, ref, snapRadius) :
+                                          fallbackReachDistance(ref, worldPos);
+                if (!walkDist) {
+                    continue;
+                }
+                auto [it, inserted] = bestPerType.try_emplace(type, offset, *walkDist);
+                if (!inserted && *walkDist < it->second.second) {
+                    it->second = { offset, *walkDist };
                 }
             }
-            return RE::BSContainer::ForEachResult::kContinue;
+            if (bestPerType.empty()) {
+                continue;
+            }
+            float bestRefDist = std::numeric_limits<float>::max();
+            for (const auto& [type, entry] : bestPerType) {
+                bestRefDist = std::min(bestRefDist, entry.second);
+            }
+            for (const auto& [type, entry] : bestPerType) {
+                scoredResults.push_back({ ref, { type, entry.first }, entry.second, bestRefDist });
+            }
+        }
+
+        const auto sortKey = [](const ScoredFurniture& a_item) {
+            return std::tuple{
+                a_item.bestRefDist,
+                a_item.ref->GetFormID(),
+                !a_item.offset.type.IsBed(),
+                a_item.walkDist
+            };
+        };
+        std::ranges::sort(scoredResults, [&](const ScoredFurniture& a_lhs, const ScoredFurniture& a_rhs) {
+            return sortKey(a_lhs) < sortKey(a_rhs);
         });
+
+        FurnitureMapping retVal{};
+        retVal.reserve(scoredResults.size());
+        for (const auto& item : scoredResults) {
+            retVal.emplace_back(item.ref, item.offset);
+        }
         return retVal;
     }
 
