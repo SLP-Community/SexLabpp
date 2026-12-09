@@ -23,9 +23,19 @@ namespace Papyrus::ThreadLibrary
         const auto center = a_center->GetPosition();
         std::vector<RE::TESObjectREFR*> ret{};
         Util::ForEachObjectInRange(a_center, a_radius, [&](RE::TESObjectREFR* ref) {
-            if (!ref || !ref->GetBaseObject()->Is(RE::FormType::Furniture) && a_radiusZ > 0.0f ? (std::fabs(center.z - ref->GetPosition().z) <= a_radiusZ) : true)
-                if (Registry::FurnitureType::IsBedType(ref))
-                    ret.push_back(ref);
+            if (!ref || ref->IsDisabled() || ref->IsDeleted()) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            const auto base = ref->GetBaseObject();
+            if (!base || !base->Is(RE::FormType::Furniture)) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            if (a_radiusZ > 0.0f && std::fabs(center.z - ref->GetPosition().z) > a_radiusZ) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            if (Registry::FurnitureType::IsBedType(ref)) {
+                ret.push_back(ref);
+            }
             return RE::BSContainer::ForEachResult::kContinue;
         });
         std::sort(ret.begin(), ret.end(), [&](RE::TESObjectREFR* a_refA, RE::TESObjectREFR* a_refB) {
@@ -38,9 +48,18 @@ namespace Papyrus::ThreadLibrary
     {
         if (!a_reference) {
             a_vm->TraceStack("Reference is none", a_stackID);
-            return false;
+            return 0;
         }
-        return static_cast<int32_t>(Registry::FurnitureType::GetBedType(a_reference));
+        switch (Registry::FurnitureType::GetBedType(a_reference).value) {
+        case Registry::FurnitureType::BedRoll:
+            return 1;
+        case Registry::FurnitureType::BedSingle:
+            return 2;
+        case Registry::FurnitureType::BedDouble:
+            return 3;
+        default:
+            return 0;
+        }
     }
 
     bool IsBed(VM* a_vm, RE::VMStackID a_stackID, RE::StaticFunctionTag*, RE::TESObjectREFR* a_reference)
