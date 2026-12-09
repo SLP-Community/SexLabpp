@@ -1,5 +1,6 @@
 #include "Thread.h"
 
+#include "API/SexLabAPIImpl.h"
 #include "Registry/Util/RayCast.h"
 #include "Registry/Util/RayCast/ObjectBound.h"
 #include "Registry/Util/RayCast/Offsets.h"
@@ -86,6 +87,19 @@ namespace Thread
         const auto fragments = std::ranges::fold_left(positions, std::vector<Registry::ActorFragment>{}, [&](auto&& acc, const auto& it) {
             return (acc.push_back(it.data), acc);
         });
+        const auto [actors, submissives] = std::ranges::fold_left(positions, std::pair{ std::vector<RE::Actor*>(), std::vector<RE::Actor*>() }, [&](auto&& acc, const auto& it) {
+            const auto actor = it.data.GetActor();
+            if (it.data.IsSubmissive()) {
+                acc.second.push_back(actor);
+            }
+            acc.first.push_back(actor);
+            return acc;
+        });
+        constexpr std::array<SexLab::API::FilterSource, SceneType::Total> filterSources{
+            SexLab::API::FilterSource::ThreadPrimary,
+            SexLab::API::FilterSource::ThreadLeadIn,
+            SexLab::API::FilterSource::ThreadCustom,
+        };
         for (size_t i = 0; i < SceneType::Total; i++) {
             scenes[i] = std::ranges::fold_left(a_scenes[i], std::vector<const Registry::Scene*>{}, [&](auto&& acc, const Registry::Scene* it) {
                 if (it->FindAssignments(fragments).empty()) {
@@ -98,19 +112,13 @@ namespace Thread
                 acc.push_back(it);
                 return acc;
             });
+            SexLab::APIImpl::FilterScenes(actors, submissives, scenes[i], filterSources[i]);
             if (i == SceneType::Primary && scenes[i].empty()) {
                 logger::warn("No primary scenes found for thread.");
                 const auto lib = Registry::Library::GetSingleton();
-                auto [pos, subm] = std::ranges::fold_left(positions, std::pair{ std::vector<RE::Actor*>(), std::vector<RE::Actor*>() }, [&](auto&& acc, const auto& it) {
-                    const auto actor = it.data.GetActor();
-                    if (it.data.IsSubmissive()) {
-                        acc.second.push_back(actor);
-                    }
-                    acc.first.push_back(actor);
-                    return acc;
-                });
+                auto subm = submissives;
                 do {
-                    scenes[i] = lib->LookupScenes(pos, {}, subm);
+                    scenes[i] = lib->LookupScenes(actors, {}, subm);
                     if (!scenes[i].empty())
                         break;
                     if (subm.empty())
