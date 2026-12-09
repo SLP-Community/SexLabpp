@@ -5,4 +5,4 @@ Furniture\workbenches\alchemyworkbench01.nif:
 Furniture\workbenches\enchantingworkbench01.nif:
   Type: CraftEnchanting
   Offset:
-    - [0.0, -116, 0.0, 0.0]
+    - [0.0, -64.5, 0.0, 0.0]
