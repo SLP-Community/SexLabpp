@@ -1,5 +1,6 @@
 #include "SexLabRegistry.h"
 
+#include "API/SexLabAPIImpl.h"
 #include "Registry/Library.h"
 #include "Util/StringUtil.h"
 
@@ -274,8 +275,8 @@ namespace Papyrus::SexLabRegistry
         if (a_sceneids.empty()) {
             return {};
         }
-        std::vector<RE::BSFixedString> ret{};
-        ret.reserve(a_sceneids.size());
+        std::vector<const Registry::Scene*> matched{};
+        matched.reserve(a_sceneids.size());
         const auto fragments = Registry::ActorFragment::MakeFragmentList(a_positions, a_submissives);
         const auto tagdetail = Registry::TagDetails{ a_tags };
         const auto lib = Registry::Library::GetSingleton();
@@ -289,8 +290,10 @@ namespace Papyrus::SexLabRegistry
                 continue;
             if (scene->FindAssignments(fragments).empty())
                 continue;
-            ret.push_back(sceneid);
+            matched.push_back(scene);
         }
+        SexLab::APIImpl::FilterScenes(a_positions, a_submissives, matched, SexLab::API::FilterSource::Validate, &tagdetail);
+        auto ret = matched | std::views::transform([](const Registry::Scene* a_scene) { return RE::BSFixedString{ a_scene->id }; }) | std::ranges::to<std::vector>();
         logger::info("Validated Scenes, return {}/{} Scenes", ret.size(), a_sceneids.size());
         return ret;
     }

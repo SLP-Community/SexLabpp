@@ -101,6 +101,9 @@ namespace Registry
         /// @brief If this data contains any tags
         _NODISCARD bool IsEmpty() const;
 
+        /// @brief Raw bitmask of base tags
+        _NODISCARD uint64_t GetBaseTagsRaw() const noexcept { return _basetags.underlying(); }
+
       public:
         bool HasAnnotation(const RE::BSFixedString& a_tag) const;
         void AddAnnotation(RE::BSFixedString a_tag);
@@ -148,6 +151,9 @@ namespace Registry
 
         /// @brief If the given tag data matches all of the this's tags
         _NODISCARD bool MatchTags(const TagData& a_data) const;
+
+        _NODISCARD const TagData& GetTags(TagType a_type) const noexcept { return _tags[a_type]; }
+        _NODISCARD bool IsEmpty() const { return std::ranges::all_of(_tags, &TagData::IsEmpty); }
 
       private:
         TagData _tags[TagType::Total];

@@ -1,5 +1,6 @@
 #include "Library.h"
 
+#include "API/SexLabAPIImpl.h"
 #include "Define/RaceKey.h"
 
 namespace Registry
@@ -32,28 +33,51 @@ namespace Registry
         }());
         _hashbuilder.join();
 
-        const std::shared_lock lock{ _mScenes };
-        const auto where = this->scenes.find(hash);
-        if (where == this->scenes.end()) {
-            logger::warn("Invalid query: [{} | {} | {}]; No animations for given actors", a_actors.size(), hash.to_string(), tagstr);
-            return {};
-        }
-        const auto& rawScenes = where->second;
-
+        // Enabled scenes are kept separately so an external filter can request a retry without the caller's required/optional tags
+        std::vector<const Scene*> enabledScenes{};
         std::vector<const Scene*> ret{};
-        ret.reserve(rawScenes.size());
-        std::copy_if(rawScenes.begin(), rawScenes.end(), std::back_inserter(ret), [&](Scene* a_scene) {
-            return a_scene->IsEnabled() && !a_scene->IsPrivate();
-        });
-        if (ret.empty()) {
-            logger::warn("Invalid query: [{} | {} | {}]; 0/{} animations are enabled", a_actors.size(), hash.to_string(), tagstr, where->second.size());
-            return {};
+        {
+            const std::shared_lock lock{ _mScenes };
+            const auto where = this->scenes.find(hash);
+            if (where == this->scenes.end()) {
+                logger::warn("Invalid query: [{} | {} | {}]; No animations for given actors", a_actors.size(), hash.to_string(), tagstr);
+                return {};
+            }
+            const auto& rawScenes = where->second;
+
+            enabledScenes.reserve(rawScenes.size());
+            std::ranges::copy_if(rawScenes, std::back_inserter(enabledScenes), [](const Scene* a_scene) {
+                return a_scene->IsEnabled() && !a_scene->IsPrivate();
+            });
+            if (enabledScenes.empty()) {
+                logger::warn("Invalid query: [{} | {} | {}]; 0/{} animations are enabled", a_actors.size(), hash.to_string(), tagstr, rawScenes.size());
+                return {};
+            }
+            ret.reserve(enabledScenes.size());
+            std::ranges::copy_if(enabledScenes, std::back_inserter(ret), [&](const Scene* a_scene) {
+                return a_scene->IsCompatibleTags(tags);
+            });
+            if (ret.empty()) {
+                logger::warn("Invalid query: [{} | {} | {}]; 0/{} animations use requested tags", a_actors.size(), hash.to_string(), tagstr, enabledScenes.size());
+                return {};
+            }
         }
-        const auto removed = std::erase_if(ret, [&](const Scene* a_scene) {
-            return !a_scene->IsCompatibleTags(tags);
-        });
+
+        auto preFilter = ret.size();
+        if (SexLab::APIImpl::FilterScenes(a_actors, a_submissives, ret, SexLab::API::FilterSource::Lookup, &tags) == SexLab::API::FilterAction::RetryWithoutCallerTags) {
+            const TagDetails disallowOnly{ std::array{ TagData{}, tags.GetTags(TagDetails::Disallow), TagData{} } };
+            ret = std::move(enabledScenes);
+            {
+                const std::shared_lock lock{ _mScenes };
+                std::erase_if(ret, [&](const Scene* a_scene) {
+                    return !a_scene->IsCompatibleTags(disallowOnly);
+                });
+            }
+            preFilter = ret.size();
+            SexLab::APIImpl::FilterScenes(a_actors, a_submissives, ret, SexLab::API::FilterSource::Lookup, &tags, true);
+        }
         if (ret.empty()) {
-            logger::warn("Invalid query: [{} | {} | {}]; 0/{} animations use requested tags", a_actors.size(), hash.to_string(), tagstr, removed);
+            logger::warn("Invalid query: [{} | {} | {}]; 0/{} animations passed external filters", a_actors.size(), hash.to_string(), tagstr, preFilter);
             return {};
         }
         const auto tEnd = std::chrono::high_resolution_clock::now();
