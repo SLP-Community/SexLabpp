@@ -79,13 +79,23 @@ namespace Raycast
     //	RayResult:
     //		A structure holding the results of the ray cast.
     //		If the ray hit something, result.hit will be true.
-    RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end) noexcept;
-    RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end, std::initializer_list<const RE::TESObjectREFR*> a_filter) noexcept;
-    RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end, const std::vector<RE::NiAVObject*>& a_filter) noexcept;
-    RayResult hkpCastRay(
-        const glm::vec4& start,
-        const glm::vec4& end,
-        std::span<const RE::NiAVObject* const> a_objectFilter,
-        std::span<const RE::TESObjectREFR* const> a_refFilter,
-        RE::TESObjectCELL* a_cell = nullptr) noexcept;
+    RayResult hkpCastRay(const glm::vec4& start, const glm::vec4& end, std::span<const RE::NiAVObject* const> a_objectFilter = {}, std::span<const RE::TESObjectREFR* const> a_refFilter = {}, RE::TESObjectCELL* a_cell = nullptr) noexcept;
+
+    // Casts repeatedly, stepping past every hit whose reference a_passThrough accepts.
+    // Returns a miss if the path is clear, otherwise the first rejected hit (or the last hit once a_maxSteps runs out).
+    template <class F>
+    RayResult hkpCastRayThrough(glm::vec4 a_start, const glm::vec4& a_end, std::span<const RE::TESObjectREFR* const> a_refFilter, RE::TESObjectCELL* a_cell, int a_maxSteps, F&& a_passThrough)
+    {
+        std::vector<const RE::NiAVObject*> hitObjects;
+        RayResult res{};
+        for (int step = 0; step < a_maxSteps; ++step) {
+            res = hkpCastRay(a_start, a_end, hitObjects, a_refFilter, a_cell);
+            if (!res.hit || !a_passThrough(res.hitObject ? res.hitObject->GetUserData() : nullptr)) {
+                break;
+            }
+            hitObjects.push_back(res.hitObject);
+            a_start = res.hitPos;
+        }
+        return res;
+    }
 }

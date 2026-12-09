@@ -169,10 +169,7 @@ namespace Registry
 
     namespace
     {
-        std::vector<FurnitureOffset> SelectClosestPerType(
-            const std::vector<FurnitureOffset>& a_offsets,
-            const Coordinate& a_refCoord,
-            const Coordinate& a_center)
+        std::vector<FurnitureOffset> SelectClosestPerType(const std::vector<FurnitureOffset>& a_offsets, const Coordinate& a_refCoord, const Coordinate& a_center)
         {
             std::map<FurnitureType, std::vector<Coordinate>> byType{};
             for (const auto& [type, coordinates] : a_offsets) {
@@ -192,10 +189,7 @@ namespace Registry
         }
     }
 
-    std::vector<FurnitureOffset> FurnitureDetails::GetCoordinatesInBound(
-        RE::TESObjectREFR* a_ref,
-        REX::EnumSet<FurnitureType::Value> a_filter,
-        std::span<const RE::TESObjectREFR* const> a_ignoredRefs) const
+    std::vector<FurnitureOffset> FurnitureDetails::GetCoordinatesInBound(RE::TESObjectREFR* a_ref, REX::EnumSet<FurnitureType::Value> a_filter, std::span<const RE::TESObjectREFR* const> a_ignoredRefs) const
     {
         if (!a_ref) {
             return {};
@@ -216,32 +210,14 @@ namespace Registry
 
         const Coordinate referenceCoordinates{ a_ref };
         auto* cell = a_ref->GetParentCell();
-        std::vector<const RE::TESObjectREFR*> refFilter;
-        refFilter.reserve(1 + a_ignoredRefs.size());
+        std::vector<const RE::TESObjectREFR*> refFilter(a_ignoredRefs.begin(), a_ignoredRefs.end());
         refFilter.push_back(a_ref);
-        for (const auto* ignored : a_ignoredRefs) {
-            if (ignored && ignored != a_ref) {
-                refFilter.push_back(ignored);
-            }
-        }
 
-        const auto castRay = [&](glm::vec4 start, const glm::vec4& end) {
-            constexpr int maxSteps = 8;
-            std::vector<const RE::NiAVObject*> hitObjects;
-            for (int step = 0; step < maxSteps; ++step) {
-                auto res = Raycast::hkpCastRay(start, end, hitObjects, refFilter, cell);
-                if (!res.hit) {
-                    return true;
-                }
-                const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-                const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
-                if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture, RE::FormType::Door)) {
-                    return false;
-                }
-                hitObjects.push_back(res.hitObject);
-                start = res.hitPos;
-            }
-            return false;
+        const auto castRay = [&](const glm::vec4& start, const glm::vec4& end) {
+            return !Raycast::hkpCastRayThrough(start, end, refFilter, cell, 8, [](const RE::TESObjectREFR* a_hitRef) {
+                const auto base = a_hitRef ? a_hitRef->GetBaseObject() : nullptr;
+                return base && !base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture, RE::FormType::Door);
+            }).hit;
         };
 
         std::vector<FurnitureOffset> ret{};
@@ -299,11 +275,7 @@ namespace Registry
         return ret;
     }
 
-    std::vector<FurnitureOffset> FurnitureDetails::GetClosestCoordinatesInBound(
-        RE::TESObjectREFR* a_ref,
-        REX::EnumSet<FurnitureType::Value> a_filter,
-        RE::TESObjectREFR* a_center,
-        std::span<const RE::TESObjectREFR* const> a_ignoredRefs) const
+    std::vector<FurnitureOffset> FurnitureDetails::GetClosestCoordinatesInBound(RE::TESObjectREFR* a_ref, REX::EnumSet<FurnitureType::Value> a_filter, RE::TESObjectREFR* a_center, std::span<const RE::TESObjectREFR* const> a_ignoredRefs) const
     {
         if (!a_ref || !a_center) {
             return {};
@@ -312,20 +284,12 @@ namespace Registry
         return SelectClosestPerType(valids, Coordinate(a_ref), Coordinate(a_center));
     }
 
-    std::vector<FurnitureOffset> FurnitureDetails::GetClosestCoordinates(
-        RE::TESObjectREFR* a_ref,
-        REX::EnumSet<FurnitureType::Value> a_filter,
-        RE::TESObjectREFR* a_center) const
+    std::vector<FurnitureOffset> FurnitureDetails::GetClosestCoordinates(RE::TESObjectREFR* a_ref, REX::EnumSet<FurnitureType::Value> a_filter, RE::TESObjectREFR* a_center) const
     {
         if (!a_ref || !a_center) {
             return {};
         }
-        std::vector<FurnitureOffset> matching{};
-        for (const auto& it : data) {
-            if (a_filter.any(it.type.value)) {
-                matching.push_back(it);
-            }
-        }
+        const auto matching = data | std::views::filter([&](const FurnitureOffset& it) { return a_filter.any(it.type.value); }) | std::ranges::to<std::vector>();
         return SelectClosestPerType(matching, Coordinate(a_ref), Coordinate(a_center));
     }
 

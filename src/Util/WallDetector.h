@@ -17,8 +17,5 @@ namespace Util::World
 
     // Probes outward from reachable navmesh boundary edges into Havok to find flat,
     // vertical, full-height wall surfaces with clear standing room in front.
-    [[nodiscard]] std::vector<WallCandidate> FindReachableWalls(
-        const NavmeshReachability& a_navmesh,
-        float a_scanRadius,
-        std::size_t a_maxResults = 2);
+    [[nodiscard]] std::vector<WallCandidate> FindReachableWalls(const NavmeshReachability& a_navmesh, float a_scanRadius, std::size_t a_maxResults = 2);
 }

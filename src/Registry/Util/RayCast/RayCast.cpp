@@ -51,27 +51,7 @@ Raycast::RayResult Raycast::CastRay(glm::vec4 start, glm::vec4 end, float traceH
 #endif
 
 
-Raycast::RayResult Raycast::hkpCastRay(const glm::vec4& start, const glm::vec4& end) noexcept
-{
-    return hkpCastRay(start, end, {}, {}, nullptr);
-}
-
-Raycast::RayResult Raycast::hkpCastRay(const glm::vec4& start, const glm::vec4& end, std::initializer_list<const RE::TESObjectREFR*> a_filter) noexcept
-{
-    return hkpCastRay(start, end, {}, std::span<const RE::TESObjectREFR* const>{ a_filter.begin(), a_filter.size() }, nullptr);
-}
-
-Raycast::RayResult Raycast::hkpCastRay(const glm::vec4& start, const glm::vec4& end, const std::vector<RE::NiAVObject*>& a_filter) noexcept
-{
-    return hkpCastRay(start, end, std::span<const RE::NiAVObject* const>{ a_filter.data(), a_filter.size() }, {}, nullptr);
-}
-
-Raycast::RayResult Raycast::hkpCastRay(
-    const glm::vec4& start,
-    const glm::vec4& end,
-    std::span<const RE::NiAVObject* const> a_objectFilter,
-    std::span<const RE::TESObjectREFR* const> a_refFilter,
-    RE::TESObjectCELL* a_cell) noexcept
+Raycast::RayResult Raycast::hkpCastRay(const glm::vec4& start, const glm::vec4& end, std::span<const RE::NiAVObject* const> a_objectFilter, std::span<const RE::TESObjectREFR* const> a_refFilter, RE::TESObjectCELL* a_cell) noexcept
 {
     if (((bool (*)(void))Offsets::NotOnGameThread.address())()) {
         logger::error("hkpCastRay was called on wrong thread, this should never happen and can cause random CTD/freezes");

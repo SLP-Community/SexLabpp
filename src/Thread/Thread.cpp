@@ -83,10 +83,7 @@ namespace Thread
         Script::DispatchMethodCall(handle, "ContinueSetup", callbackPtr, std::move(a_result));
     }
 
-    void Instance::Center::SetReference(
-        RE::TESObjectREFR* a_ref,
-        Registry::FurnitureOffset a_offset,
-        std::optional<Registry::Coordinate> a_worldCoord)
+    void Instance::Center::SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset, std::optional<Registry::Coordinate> a_worldCoord)
     {
         assert(alias && a_ref);
         alias->ForceRefTo(a_ref);
@@ -195,6 +192,18 @@ namespace Thread
         return *activeAssignment;
     }
 
+    std::vector<const RE::TESObjectREFR*> Instance::GetPositionRefs() const
+    {
+        std::vector<const RE::TESObjectREFR*> ret{};
+        ret.reserve(positions.size());
+        for (const auto& p : positions) {
+            if (const auto act = p.data.GetActor()) {
+                ret.push_back(act);
+            }
+        }
+        return ret;
+    }
+
     Instance::Position* Instance::GetPosition(RE::Actor* a_actor)
     {
         assert(a_actor);
@@ -269,31 +278,12 @@ namespace Thread
             center.SetReference(a_ref, {});
         } else {
             const auto allowedTypes = activeScene->GetFurnitureTypes();
-            std::vector<const RE::TESObjectREFR*> ignoredRefs{};
-            ignoredRefs.reserve(positions.size());
-            for (const auto& p : positions) {
-                if (const auto act = p.data.GetActor()) {
-                    ignoredRefs.push_back(act);
-                }
-            }
             auto* proximityRef = center.GetRef() ? center.GetRef() : a_ref;
-            auto candidates = details->GetClosestCoordinatesInBound(a_ref, allowedTypes, proximityRef, ignoredRefs);
+            auto candidates = details->GetClosestCoordinatesInBound(a_ref, allowedTypes, proximityRef, GetPositionRefs());
             if (candidates.empty()) {
                 candidates = details->GetClosestCoordinates(a_ref, allowedTypes, proximityRef);
             }
-            std::optional<Registry::FurnitureOffset> matched;
-            for (const auto& candidate : candidates) {
-                if (!activeScene->IsCompatibleFurniture(candidate.type)) {
-                    continue;
-                }
-                if (candidate.type.IsBed()) {
-                    matched = candidate;
-                    break;
-                }
-                if (!matched) {
-                    matched = candidate;
-                }
-            }
+            const auto matched = PickFurnitureOffset(candidates, [&](Registry::FurnitureType a_type) { return activeScene->IsCompatibleFurniture(a_type); });
             if (!matched) {
                 if (!activeScene->IsCompatibleFurniture(Registry::FurnitureType::None)) {
                     logger::warn("Reference {:X} is not compatible with active scene {}.", a_ref->GetFormID(), activeScene->id);

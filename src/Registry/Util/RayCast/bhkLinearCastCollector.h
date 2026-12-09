@@ -89,7 +89,7 @@ namespace SkyrimSE
                     if (!objectFilter.empty() || !refFilter.empty()) {
                         typedef RE::NiAVObject* (*GetUserData)(SkyrimSE::bhkShapeList*);
                         const RE::NiAVObject* av = REL::Relocation<GetUserData>(Offsets::GetNiAVObject)(hitResult.hit);
-                        if (!objectFilter.empty() && std::ranges::contains(objectFilter, av)) {
+                        if (std::ranges::contains(objectFilter, av)) {
                             return;
                         }
                         if (!refFilter.empty()) {

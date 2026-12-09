@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <queue>
 #include <unordered_map>
@@ -13,6 +14,23 @@
 
 namespace Util::World
 {
+    namespace
+    {
+        // Vertex locations of a live triangle, or nullopt if it is deleted or references missing vertices
+        std::optional<std::array<RE::NiPoint3, 3>> GetTriangleVertices(const RE::BSNavmesh* a_mesh, std::uint32_t a_tri)
+        {
+            const auto& tri = a_mesh->triangles[a_tri];
+            if (tri.triangleFlags.any(RE::BSNavmeshTriangle::TriangleFlag::kDeleted)) {
+                return std::nullopt;
+            }
+            const auto vertCount = a_mesh->vertices.size();
+            if (std::ranges::any_of(tri.vertices, [&](const auto a_vert) { return a_vert >= vertCount; })) {
+                return std::nullopt;
+            }
+            return std::array{ a_mesh->vertices[tri.vertices[0]].location, a_mesh->vertices[tri.vertices[1]].location, a_mesh->vertices[tri.vertices[2]].location };
+        }
+    }
+
     bool IsBlockingDoor(const RE::TESObjectREFR* a_ref)
     {
         if (!a_ref || a_ref->IsDisabled() || a_ref->IsDeleted()) {
@@ -31,6 +49,15 @@ namespace Util::World
         return a_ref->IsLocked() || a_ref->IsActivationBlocked() || inaccessible;
     }
 
+    bool CanWalkPast(const RE::TESObjectREFR* a_hitRef)
+    {
+        const auto base = a_hitRef ? a_hitRef->GetBaseObject() : nullptr;
+        if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture)) {
+            return false;
+        }
+        return !base->Is(RE::FormType::Door) || !IsBlockingDoor(a_hitRef);
+    }
+
     RE::NiPoint3 ClosestPointOnSegment(const RE::NiPoint3& a_point, const RE::NiPoint3& a_a, const RE::NiPoint3& a_b)
     {
         const auto ab = a_b - a_a;
@@ -42,11 +69,7 @@ namespace Util::World
         return a_a + ab * t;
     }
 
-    RE::NiPoint3 ClosestPointOnTriangle(
-        const RE::NiPoint3& a_point,
-        const RE::NiPoint3& a_a,
-        const RE::NiPoint3& a_b,
-        const RE::NiPoint3& a_c)
+    RE::NiPoint3 ClosestPointOnTriangle(const RE::NiPoint3& a_point, const RE::NiPoint3& a_a, const RE::NiPoint3& a_b, const RE::NiPoint3& a_c)
     {
         const auto ab = a_b - a_a;
         const auto ac = a_c - a_a;
@@ -99,11 +122,7 @@ namespace Util::World
         return a_a + ab * v + ac * w;
     }
 
-    NavmeshReachability::NavmeshReachability(
-        RE::Actor* a_originActor,
-        float a_maxWalkDistance,
-        std::span<const RE::TESObjectREFR* const> a_blockedDoors,
-        std::span<const RE::TESObjectREFR* const> a_ignoredRefs) :
+    NavmeshReachability::NavmeshReachability(RE::Actor* a_originActor, float a_maxWalkDistance, std::span<const RE::TESObjectREFR* const> a_blockedDoors, std::span<const RE::TESObjectREFR* const> a_ignoredRefs) :
       originCell(a_originActor ? a_originActor->GetParentCell() : nullptr),
       originPos(a_originActor ? a_originActor->GetPosition() : RE::NiPoint3{}),
       blockedDoors(a_blockedDoors.begin(), a_blockedDoors.end()),
@@ -156,18 +175,12 @@ namespace Util::World
 
         constexpr float START_MAX_HORIZ = 128.0f;
         for (const auto& [meshID, mesh] : navMeshes) {
-            const auto vertCount = mesh->vertices.size();
             for (std::uint32_t i = 0; i < mesh->triangles.size(); ++i) {
-                const auto& tri = mesh->triangles[i];
-                if (tri.triangleFlags.any(RE::BSNavmeshTriangle::TriangleFlag::kDeleted)) {
+                const auto verts = GetTriangleVertices(mesh, i);
+                if (!verts) {
                     continue;
                 }
-                if (tri.vertices[0] >= vertCount || tri.vertices[1] >= vertCount || tri.vertices[2] >= vertCount) {
-                    continue;
-                }
-                const auto& v0 = mesh->vertices[tri.vertices[0]].location;
-                const auto& v1 = mesh->vertices[tri.vertices[1]].location;
-                const auto& v2 = mesh->vertices[tri.vertices[2]].location;
+                const auto& [v0, v1, v2] = *verts;
 
                 if (seedPos.x < std::min({ v0.x, v1.x, v2.x }) - START_MAX_HORIZ ||
                     seedPos.x > std::max({ v0.x, v1.x, v2.x }) + START_MAX_HORIZ ||
@@ -293,14 +306,8 @@ namespace Util::World
                 if (!nextMesh || nextTri >= nextMesh->triangles.size()) {
                     continue;
                 }
-                const auto& nextTriData = nextMesh->triangles[nextTri];
-                if (nextTriData.triangleFlags.any(RE::BSNavmeshTriangle::TriangleFlag::kDeleted)) {
-                    continue;
-                }
-                const auto nextVertCount = nextMesh->vertices.size();
-                if (nextTriData.vertices[0] >= nextVertCount ||
-                    nextTriData.vertices[1] >= nextVertCount ||
-                    nextTriData.vertices[2] >= nextVertCount) {
+                const auto nextVerts = GetTriangleVertices(nextMesh, nextTri);
+                if (!nextVerts) {
                     continue;
                 }
                 const auto nextKey = MakeTriKey(nextMeshID, nextTri);
@@ -320,9 +327,7 @@ namespace Util::World
                 }
 
                 if (!blockedDoors.empty()) {
-                    const auto& nv0 = nextMesh->vertices[nextTriData.vertices[0]].location;
-                    const auto& nv1 = nextMesh->vertices[nextTriData.vertices[1]].location;
-                    const auto& nv2 = nextMesh->vertices[nextTriData.vertices[2]].location;
+                    const auto& [nv0, nv1, nv2] = *nextVerts;
                     const auto nextCentroid = (nv0 + nv1 + nv2) / 3.0f;
                     if (IsEdgeBlockedByDoor(curCentroid, nextCentroid, crossPoint)) {
                         continue;
@@ -337,10 +342,7 @@ namespace Util::World
         hasNavmesh = !reached.empty();
     }
 
-    std::optional<float> NavmeshReachability::GetWalkDistance(
-        const RE::NiPoint3& a_targetPos,
-        const RE::TESObjectREFR* a_furnitureRef,
-        float a_snapRadius) const
+    std::optional<float> NavmeshReachability::GetWalkDistance(const RE::NiPoint3& a_targetPos, const RE::TESObjectREFR* a_furnitureRef, float a_snapRadius) const
     {
         if (!hasNavmesh) {
             return std::nullopt;
@@ -378,16 +380,8 @@ namespace Util::World
 
         std::ranges::sort(candidates, {}, &Candidate::totalDist);
 
-        std::vector<const RE::TESObjectREFR*> refFilter;
-        refFilter.reserve(1 + ignoredRefs.size());
-        if (a_furnitureRef) {
-            refFilter.push_back(a_furnitureRef);
-        }
-        for (const auto* ignored : ignoredRefs) {
-            if (ignored && ignored != a_furnitureRef) {
-                refFilter.push_back(ignored);
-            }
-        }
+        auto refFilter = ignoredRefs;
+        refFilter.push_back(a_furnitureRef);
 
         constexpr std::size_t MAX_ACCESS_CHECKS = 24;
         constexpr float FAILED_CLUSTER_RADIUS_SQ = 20.0f * 20.0f;
@@ -439,50 +433,17 @@ namespace Util::World
         const auto fromPt = nudgeToward(a_crossPoint, a_fromCentroid, 24.0f);
         const auto toPt = nudgeToward(a_crossPoint, a_toCentroid, 24.0f);
 
-        glm::vec4 start{ fromPt.x, fromPt.y, fromPt.z + 48.0f, 0.0f };
+        const glm::vec4 start{ fromPt.x, fromPt.y, fromPt.z + 48.0f, 0.0f };
         const glm::vec4 end{ toPt.x, toPt.y, toPt.z + 48.0f, 0.0f };
-        std::vector<const RE::NiAVObject*> hitObjects;
-        constexpr int maxSteps = 6;
-        for (int step = 0; step < maxSteps; ++step) {
-            const auto res = Raycast::hkpCastRay(start, end, hitObjects, ignoredRefs, originCell);
-            if (!res.hit) {
-                return false;
-            }
-            const RE::TESObjectREFR* hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-            if (hitRef && std::ranges::contains(blockedDoors, hitRef)) {
-                return true;
-            }
-            hitObjects.push_back(res.hitObject);
-            start = res.hitPos;
-        }
-        return false;
+        const auto isBlockedDoor = [&](const RE::TESObjectREFR* a_hitRef) { return a_hitRef && std::ranges::contains(blockedDoors, a_hitRef); };
+        const auto res = Raycast::hkpCastRayThrough(start, end, ignoredRefs, originCell, 6, std::not_fn(isBlockedDoor));
+        return res.hit && isBlockedDoor(res.hitObject ? res.hitObject->GetUserData() : nullptr);
     }
 
-    bool NavmeshReachability::HasUnobstructedAccess(
-        const RE::NiPoint3& a_floorPoint,
-        const RE::NiPoint3& a_targetPos,
-        std::span<const RE::TESObjectREFR* const> a_refFilter) const
+    bool NavmeshReachability::HasUnobstructedAccess(const RE::NiPoint3& a_floorPoint, const RE::NiPoint3& a_targetPos, std::span<const RE::TESObjectREFR* const> a_refFilter) const
     {
-        glm::vec4 start{ a_floorPoint.x, a_floorPoint.y, a_floorPoint.z + 48.0f, 0.0f };
+        const glm::vec4 start{ a_floorPoint.x, a_floorPoint.y, a_floorPoint.z + 48.0f, 0.0f };
         const glm::vec4 end{ a_targetPos.x, a_targetPos.y, a_targetPos.z + 24.0f, 0.0f };
-        std::vector<const RE::NiAVObject*> hitObjects;
-        constexpr int maxSteps = 8;
-        for (int step = 0; step < maxSteps; ++step) {
-            const auto res = Raycast::hkpCastRay(start, end, hitObjects, a_refFilter, originCell);
-            if (!res.hit) {
-                return true;
-            }
-            const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-            const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
-            if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture)) {
-                return false;
-            }
-            if (base->Is(RE::FormType::Door) && IsBlockingDoor(hitRef)) {
-                return false;
-            }
-            hitObjects.push_back(res.hitObject);
-            start = res.hitPos;
-        }
-        return false;
+        return !Raycast::hkpCastRayThrough(start, end, a_refFilter, originCell, 8, CanWalkPast).hit;
     }
 }

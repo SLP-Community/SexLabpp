@@ -46,118 +46,74 @@ namespace Util::World
             RE::FormID formId{ 0 };
         };
 
-        std::optional<WallHit> ProbeWallRay(
-            glm::vec4 a_start,
-            const glm::vec4& a_end,
-            std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
-            RE::TESObjectCELL* a_cell)
+        const RE::TESBoundObject* GetHitBase(const Raycast::RayResult& a_res)
         {
-            const auto rayDir = glm::vec3(a_end - a_start);
-            std::vector<const RE::NiAVObject*> hitObjects;
-            constexpr int maxSteps = 4;
-            for (int step = 0; step < maxSteps; ++step) {
-                const auto res = Raycast::hkpCastRay(a_start, a_end, hitObjects, a_ignoredRefs, a_cell);
-                if (!res.hit) {
-                    return std::nullopt;
-                }
-                const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-                const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
-                if (base) {
-                    if (base->Is(RE::FormType::Door, RE::FormType::Furniture, RE::FormType::Activator, RE::FormType::Container, RE::FormType::Tree)) {
-                        return std::nullopt;
-                    }
-                    if (!base->Is(RE::FormType::Static, RE::FormType::MovableStatic)) {
-                        hitObjects.push_back(res.hitObject);
-                        a_start = res.hitPos;
-                        continue;
-                    }
-                }
-                auto normal = glm::vec3(res.rayNormal);
-                const float nLen = glm::length(normal);
-                if (nLen < 1e-4f) {
-                    return std::nullopt;
-                }
-                normal /= nLen;
-                if (glm::dot(normal, rayDir) > 0.0f) {
-                    normal = -normal;
-                }
-                if (std::abs(normal.z) > MAX_NORMAL_Z) {
-                    return std::nullopt;
-                }
-                return WallHit{ glm::vec3(res.hitPos), normal, hitRef ? hitRef->GetFormID() : 0u };
-            }
-            return std::nullopt;
+            const auto hitRef = a_res.hitObject ? a_res.hitObject->GetUserData() : nullptr;
+            return hitRef ? hitRef->GetBaseObject() : nullptr;
         }
 
-        bool IsClearRay(
-            glm::vec4 a_start,
-            const glm::vec4& a_end,
-            std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
-            RE::TESObjectCELL* a_cell)
+        // Steps past loose clutter (anything with a base form that isn't a static or an object blocking the surface)
+        bool IsClutter(const RE::TESObjectREFR* a_hitRef)
         {
-            std::vector<const RE::NiAVObject*> hitObjects;
-            constexpr int maxSteps = 6;
-            for (int step = 0; step < maxSteps; ++step) {
-                const auto res = Raycast::hkpCastRay(a_start, a_end, hitObjects, a_ignoredRefs, a_cell);
-                if (!res.hit) {
-                    return true;
-                }
-                const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-                const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
-                if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture, RE::FormType::Door, RE::FormType::Container, RE::FormType::Activator, RE::FormType::Tree)) {
-                    return false;
-                }
-                hitObjects.push_back(res.hitObject);
-                a_start = res.hitPos;
-            }
-            return false;
+            const auto base = a_hitRef ? a_hitRef->GetBaseObject() : nullptr;
+            return base && !base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture, RE::FormType::Door, RE::FormType::Container, RE::FormType::Activator, RE::FormType::Tree);
         }
 
-        std::optional<float> ProbeFloorPoint(
-            const glm::vec2& a_xy,
-            float a_navmeshZ,
-            std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
-            RE::TESObjectCELL* a_cell)
+        // Hit is static or world geometry, i.e. a surface we can measure
+        bool IsSurfaceHit(const Raycast::RayResult& a_res)
         {
-            glm::vec4 top{ a_xy.x, a_xy.y, a_navmeshZ + FLOOR_SNAP_RANGE, 0.0f };
-            const glm::vec4 bottom{ a_xy.x, a_xy.y, a_navmeshZ - FLOOR_SNAP_RANGE, 0.0f };
-            std::vector<const RE::NiAVObject*> hitObjects;
-            constexpr int maxSteps = 6;
-            for (int step = 0; step < maxSteps; ++step) {
-                const auto res = Raycast::hkpCastRay(top, bottom, hitObjects, a_ignoredRefs, a_cell);
-                if (!res.hit) {
-                    return std::nullopt;
-                }
-                const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-                const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
-                if (base && base->Is(RE::FormType::Furniture, RE::FormType::Container, RE::FormType::Door, RE::FormType::Activator, RE::FormType::Tree)) {
-                    return std::nullopt;
-                }
-                if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic)) {
-                    const auto normal = glm::vec3(res.rayNormal);
-                    const float nLen = glm::length(normal);
-                    if (nLen < 1e-4f || (std::abs(normal.z) / nLen) < FLOOR_MIN_NORMAL_Z) {
-                        return std::nullopt;
-                    }
-                    if (std::abs(res.hitPos.z - a_navmeshZ) > FLOOR_MAX_DELTA) {
-                        return std::nullopt;
-                    }
-                    return res.hitPos.z;
-                }
-                hitObjects.push_back(res.hitObject);
-                top = res.hitPos;
+            const auto base = GetHitBase(a_res);
+            return a_res.hit && (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic));
+        }
+
+        std::optional<WallHit> ProbeWallRay(const glm::vec4& a_start, const glm::vec4& a_end, std::span<const RE::TESObjectREFR* const> a_ignoredRefs, RE::TESObjectCELL* a_cell)
+        {
+            const auto res = Raycast::hkpCastRayThrough(a_start, a_end, a_ignoredRefs, a_cell, 4, IsClutter);
+            if (!IsSurfaceHit(res)) {
+                return std::nullopt;
             }
-            return std::nullopt;
+            auto normal = glm::vec3(res.rayNormal);
+            const float nLen = glm::length(normal);
+            if (nLen < 1e-4f) {
+                return std::nullopt;
+            }
+            normal /= nLen;
+            if (glm::dot(normal, glm::vec3(a_end - a_start)) > 0.0f) {
+                normal = -normal;
+            }
+            if (std::abs(normal.z) > MAX_NORMAL_Z) {
+                return std::nullopt;
+            }
+            const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
+            return WallHit{ glm::vec3(res.hitPos), normal, hitRef ? hitRef->GetFormID() : 0u };
+        }
+
+        bool IsClearRay(const glm::vec4& a_start, const glm::vec4& a_end, std::span<const RE::TESObjectREFR* const> a_ignoredRefs, RE::TESObjectCELL* a_cell)
+        {
+            return !Raycast::hkpCastRayThrough(a_start, a_end, a_ignoredRefs, a_cell, 6, IsClutter).hit;
+        }
+
+        std::optional<float> ProbeFloorPoint(const glm::vec2& a_xy, float a_navmeshZ, std::span<const RE::TESObjectREFR* const> a_ignoredRefs, RE::TESObjectCELL* a_cell)
+        {
+            const glm::vec4 top{ a_xy, a_navmeshZ + FLOOR_SNAP_RANGE, 0.0f };
+            const glm::vec4 bottom{ a_xy, a_navmeshZ - FLOOR_SNAP_RANGE, 0.0f };
+            const auto res = Raycast::hkpCastRayThrough(top, bottom, a_ignoredRefs, a_cell, 6, IsClutter);
+            if (!IsSurfaceHit(res)) {
+                return std::nullopt;
+            }
+            const auto normal = glm::vec3(res.rayNormal);
+            const float nLen = glm::length(normal);
+            if (nLen < 1e-4f || (std::abs(normal.z) / nLen) < FLOOR_MIN_NORMAL_Z) {
+                return std::nullopt;
+            }
+            if (std::abs(res.hitPos.z - a_navmeshZ) > FLOOR_MAX_DELTA) {
+                return std::nullopt;
+            }
+            return res.hitPos.z;
         }
 
         // Verifies level, unobstructed floor across the full actor standing footprint in front of the wall.
-        std::optional<float> ResolveFlatFloorZ(
-            const glm::vec2& a_wallXY,
-            float a_navmeshZ,
-            const glm::vec2& a_wallNormal,
-            const glm::vec2& a_wallTangent,
-            std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
-            RE::TESObjectCELL* a_cell)
+        std::optional<float> ResolveFlatFloorZ(const glm::vec2& a_wallXY, float a_navmeshZ, const glm::vec2& a_wallNormal, const glm::vec2& a_wallTangent, std::span<const RE::TESObjectREFR* const> a_ignoredRefs, RE::TESObjectCELL* a_cell)
         {
             const std::array<glm::vec2, 7> samples{ {
                 a_wallXY + a_wallNormal * 14.0f,
@@ -189,13 +145,7 @@ namespace Util::World
             return midCenterZ;
         }
 
-        bool HasFrontClearance(
-            const glm::vec2& a_wallXY,
-            float a_floorZ,
-            const glm::vec2& a_wallNormal,
-            const glm::vec2& a_wallTangent,
-            std::span<const RE::TESObjectREFR* const> a_ignoredRefs,
-            RE::TESObjectCELL* a_cell)
+        bool HasFrontClearance(const glm::vec2& a_wallXY, float a_floorZ, const glm::vec2& a_wallNormal, const glm::vec2& a_wallTangent, std::span<const RE::TESObjectREFR* const> a_ignoredRefs, RE::TESObjectCELL* a_cell)
         {
             const glm::vec2 standXY = a_wallXY + a_wallNormal * FRONT_STAND_OFFSET;
             const glm::vec2 leftXY = standXY - a_wallTangent * FRONT_HALF_WIDTH;
@@ -209,16 +159,17 @@ namespace Util::World
             const float zHigh = a_floorZ + FRONT_HIGH_Z;
             const float zMid = a_floorZ + FRONT_MID_Z;
 
+            const auto at = [](const glm::vec2& a_xy, float a_z) { return glm::vec4{ a_xy, a_z, 0.0f }; };
             const std::array<std::pair<glm::vec4, glm::vec4>, 9> rays{ {
-                { { standXY.x, standXY.y, zLow, 0.0f }, { standXY.x, standXY.y, zHigh, 0.0f } },
-                { { leftXY.x, leftXY.y, zLow, 0.0f }, { leftXY.x, leftXY.y, zHigh, 0.0f } },
-                { { rightXY.x, rightXY.y, zLow, 0.0f }, { rightXY.x, rightXY.y, zHigh, 0.0f } },
-                { { leftXY.x, leftXY.y, zMid, 0.0f }, { rightXY.x, rightXY.y, zMid, 0.0f } },
-                { { leftXY.x, leftXY.y, zLowDepth, 0.0f }, { rightXY.x, rightXY.y, zLowDepth, 0.0f } },
-                { { nearWallXY.x, nearWallXY.y, zMid, 0.0f }, { farRoomXY.x, farRoomXY.y, zMid, 0.0f } },
-                { { nearWallXY.x, nearWallXY.y, zLowDepth, 0.0f }, { farRoomXY.x, farRoomXY.y, zLowDepth, 0.0f } },
-                { { nearWallXY.x - lateralOffset.x, nearWallXY.y - lateralOffset.y, zLowDepth, 0.0f }, { farRoomXY.x - lateralOffset.x, farRoomXY.y - lateralOffset.y, zLowDepth, 0.0f } },
-                { { nearWallXY.x + lateralOffset.x, nearWallXY.y + lateralOffset.y, zLowDepth, 0.0f }, { farRoomXY.x + lateralOffset.x, farRoomXY.y + lateralOffset.y, zLowDepth, 0.0f } },
+                { at(standXY, zLow), at(standXY, zHigh) },
+                { at(leftXY, zLow), at(leftXY, zHigh) },
+                { at(rightXY, zLow), at(rightXY, zHigh) },
+                { at(leftXY, zMid), at(rightXY, zMid) },
+                { at(leftXY, zLowDepth), at(rightXY, zLowDepth) },
+                { at(nearWallXY, zMid), at(farRoomXY, zMid) },
+                { at(nearWallXY, zLowDepth), at(farRoomXY, zLowDepth) },
+                { at(nearWallXY - lateralOffset, zLowDepth), at(farRoomXY - lateralOffset, zLowDepth) },
+                { at(nearWallXY + lateralOffset, zLowDepth), at(farRoomXY + lateralOffset, zLowDepth) },
             } };
 
             return std::ranges::all_of(rays, [&](const auto& a_ray) {
@@ -227,10 +178,7 @@ namespace Util::World
         }
     }
 
-    std::vector<WallCandidate> FindReachableWalls(
-        const NavmeshReachability& a_navmesh,
-        float a_scanRadius,
-        std::size_t a_maxResults)
+    std::vector<WallCandidate> FindReachableWalls(const NavmeshReachability& a_navmesh, float a_scanRadius, std::size_t a_maxResults)
     {
         if (!a_navmesh.HasNavmesh() || a_scanRadius <= 0.0f || a_maxResults == 0) {
             return {};
@@ -310,11 +258,7 @@ namespace Util::World
             const glm::vec2 sampleXY{ probe.sample.x, probe.sample.y };
             const glm::vec2 startXY = sampleXY - probe.outward * PROBE_BACKSET;
             const glm::vec2 endXY = sampleXY + probe.outward * PROBE_MAX_DIST;
-            const auto centerHit = ProbeWallRay(
-                { startXY.x, startXY.y, probe.sample.z + HEIGHT_LOW, 0.0f },
-                { endXY.x, endXY.y, probe.sample.z + HEIGHT_LOW, 0.0f },
-                ignoredRefs,
-                cell);
+            const auto centerHit = ProbeWallRay({ startXY, probe.sample.z + HEIGHT_LOW, 0.0f }, { endXY, probe.sample.z + HEIGHT_LOW, 0.0f }, ignoredRefs, cell);
             if (!centerHit) {
                 continue;
             }
@@ -356,11 +300,7 @@ namespace Util::World
                 const glm::vec2 rayFrom = baseXY + wallNormal * 24.0f;
                 const glm::vec2 rayTo = baseXY - wallNormal * 16.0f;
                 const float z = probe.sample.z + height;
-                const auto hit = ProbeWallRay(
-                    { rayFrom.x, rayFrom.y, z, 0.0f },
-                    { rayTo.x, rayTo.y, z, 0.0f },
-                    ignoredRefs,
-                    cell);
+                const auto hit = ProbeWallRay({ rayFrom, z, 0.0f }, { rayTo, z, 0.0f }, ignoredRefs, cell);
                 if (!hit || glm::dot(hit->normal, wallNormal3) < MIN_NORMAL_DOT) {
                     flatWall = false;
                     break;

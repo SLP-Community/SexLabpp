@@ -205,32 +205,12 @@ namespace Thread
             return false;
         }
         if (details) {
-            std::vector<const RE::TESObjectREFR*> ignoredRefs{};
-            ignoredRefs.reserve(positions.size());
-            for (const auto& p : positions) {
-                if (const auto act = p.data.GetActor()) {
-                    ignoredRefs.push_back(act);
-                }
-            }
-            const auto pickCompatible = [&](const std::vector<Registry::FurnitureOffset>& a_offsets) -> std::optional<Registry::FurnitureOffset> {
-                std::optional<Registry::FurnitureOffset> nonBedMatch;
-                for (const auto& candidate : a_offsets) {
-                    if (!std::ranges::any_of(prioScenes, [type = candidate.type](const auto& scene) { return scene->IsCompatibleFurniture(type); })) {
-                        continue;
-                    }
-                    if (candidate.type.IsBed()) {
-                        return candidate;
-                    }
-                    if (!nonBedMatch) {
-                        nonBedMatch = candidate;
-                    }
-                }
-                return nonBedMatch;
+            const auto isCompatible = [&](Registry::FurnitureType a_type) {
+                return std::ranges::any_of(prioScenes, [&](const auto& scene) { return scene->IsCompatibleFurniture(a_type); });
             };
-
-            auto matched = pickCompatible(details->GetClosestCoordinatesInBound(center.GetRef(), sceneTypes, centerAct, ignoredRefs));
+            auto matched = PickFurnitureOffset(details->GetClosestCoordinatesInBound(center.GetRef(), sceneTypes, centerAct, GetPositionRefs()), isCompatible);
             if (!matched) {
-                matched = pickCompatible(details->GetClosestCoordinates(center.GetRef(), sceneTypes, centerAct));
+                matched = PickFurnitureOffset(details->GetClosestCoordinates(center.GetRef(), sceneTypes, centerAct), isCompatible);
             }
             if (matched) {
                 center.offset = *matched;
@@ -243,6 +223,24 @@ namespace Thread
         }
         logger::warn("Center reference {:X} is not compatible with any scene.", center.GetRef()->GetFormID());
         return false;
+    }
+
+    std::optional<Registry::FurnitureOffset> Instance::PickFurnitureOffset(const std::vector<Registry::FurnitureOffset>& a_offsets, const std::function<bool(Registry::FurnitureType)>& a_isCompatible)
+    {
+        // Prefer a bed, otherwise the first compatible offset
+        std::optional<Registry::FurnitureOffset> ret;
+        for (const auto& offset : a_offsets) {
+            if (!a_isCompatible(offset.type)) {
+                continue;
+            }
+            if (offset.type.IsBed()) {
+                return offset;
+            }
+            if (!ret) {
+                ret = offset;
+            }
+        }
+        return ret;
     }
 
     Instance::CenterSelection Instance::GetSelectionMethod(FurniturePreference furniturePreference)
@@ -297,13 +295,7 @@ namespace Thread
             return {};
         }
 
-        std::vector<const RE::TESObjectREFR*> ignoredRefs{};
-        ignoredRefs.reserve(positions.size());
-        for (const auto& p : positions) {
-            if (const auto act = p.data.GetActor()) {
-                ignoredRefs.push_back(act);
-            }
-        }
+        const auto ignoredRefs = GetPositionRefs();
 
         std::vector<const RE::TESObjectREFR*> inUseFurniture{};
         std::vector<RE::NiPoint3> excludedWallPositions{};
@@ -333,7 +325,7 @@ namespace Thread
 
         const float scanRadius = Settings::fFurnitureScanRadius;
         const float scanRadiusSq = scanRadius * scanRadius;
-        const float maxWalkDistance = std::max(scanRadius * 1.5f, scanRadius);
+        const float maxWalkDistance = scanRadius * 1.5f;
         const auto centerPos = a_centerAct->GetPosition();
         const auto library = Registry::Library::GetSingleton();
 
@@ -374,42 +366,14 @@ namespace Thread
 
         const Util::World::NavmeshReachability navmesh{ a_centerAct, maxWalkDistance, blockedDoors, ignoredRefs };
         const auto fallbackReachDistance = [&](const RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_targetPos) -> std::optional<float> {
-            std::vector<const RE::TESObjectREFR*> refFilter;
-            refFilter.reserve(1 + ignoredRefs.size());
+            auto refFilter = ignoredRefs;
             refFilter.push_back(a_ref);
-            for (const auto* ignored : ignoredRefs) {
-                if (ignored && ignored != a_ref) {
-                    refFilter.push_back(ignored);
-                }
-            }
             auto* cell = a_ref->GetParentCell();
             const glm::vec4 endPoint{ a_targetPos.x, a_targetPos.y, a_targetPos.z + 32.0f, 0.0f };
-            const bool reachable = std::ranges::any_of(positions, [&](const Position& a_pos) {
-                const auto act = a_pos.data.GetActor();
-                if (!act) {
-                    return false;
-                }
-                const auto actPos = act->GetPosition();
-                glm::vec4 startPoint{ actPos.x, actPos.y, actPos.z + 56.0f, 0.0f };
-                std::vector<const RE::NiAVObject*> hitObjects;
-                constexpr int maxSteps = 8;
-                for (int step = 0; step < maxSteps; ++step) {
-                    const auto res = Raycast::hkpCastRay(startPoint, endPoint, hitObjects, refFilter, cell);
-                    if (!res.hit) {
-                        return true;
-                    }
-                    const auto hitRef = res.hitObject ? res.hitObject->GetUserData() : nullptr;
-                    const auto base = hitRef ? hitRef->GetBaseObject() : nullptr;
-                    if (!base || base->Is(RE::FormType::Static, RE::FormType::MovableStatic, RE::FormType::Furniture)) {
-                        return false;
-                    }
-                    if (base->Is(RE::FormType::Door) && Util::World::IsBlockingDoor(hitRef)) {
-                        return false;
-                    }
-                    hitObjects.push_back(res.hitObject);
-                    startPoint = res.hitPos;
-                }
-                return false;
+            const bool reachable = std::ranges::any_of(ignoredRefs, [&](const RE::TESObjectREFR* a_act) {
+                const auto actPos = a_act->GetPosition();
+                const glm::vec4 startPoint{ actPos.x, actPos.y, actPos.z + 56.0f, 0.0f };
+                return !Raycast::hkpCastRayThrough(startPoint, endPoint, refFilter, cell, 8, Util::World::CanWalkPast).hit;
             });
             return reachable ? std::optional<float>{ centerPos.GetDistance(a_targetPos) } : std::nullopt;
         };
@@ -419,7 +383,6 @@ namespace Thread
             FurnitureCandidate candidate;
             float walkDist;
             float bestRefDist;
-            bool isDynamicWall{ false };
         };
         std::vector<ScoredFurniture> scoredResults{};
 
@@ -447,10 +410,7 @@ namespace Thread
             if (bestPerType.empty()) {
                 continue;
             }
-            float bestRefDist = std::numeric_limits<float>::max();
-            for (const auto& [type, entry] : bestPerType) {
-                bestRefDist = std::min(bestRefDist, entry.second);
-            }
+            const float bestRefDist = std::ranges::min(bestPerType | std::views::values | std::views::elements<1>);
             for (const auto& [type, entry] : bestPerType) {
                 if (type.Is(Registry::FurnitureType::Wall)) {
                     excludedWallPositions.push_back(entry.first.ApplyReturn(refCoord).AsNiPoint());
@@ -459,7 +419,6 @@ namespace Thread
                     .candidate = { ref, { type, entry.first }, std::nullopt, ref->GetFormID() },
                     .walkDist = entry.second,
                     .bestRefDist = bestRefDist,
-                    .isDynamicWall = false,
                 });
             }
         }
@@ -478,7 +437,6 @@ namespace Thread
                     .candidate = { a_centerAct, { Registry::FurnitureType::Wall }, wall.coordinates, wall.sourceFormId },
                     .walkDist = wall.walkDist,
                     .bestRefDist = wall.walkDist,
-                    .isDynamicWall = true,
                 });
             }
         }
@@ -487,26 +445,18 @@ namespace Thread
         // unless the actor is already standing right up against a wall or no other furniture exists.
         constexpr float WALL_IMMEDIATE_RADIUS = 90.0f;
         const auto sortKey = [](const ScoredFurniture& a_item) {
-            const bool deprioritizeWall = a_item.isDynamicWall && a_item.walkDist > WALL_IMMEDIATE_RADIUS;
+            const bool isDynamicWall = a_item.candidate.worldCoordinates.has_value();
             return std::tuple{
-                deprioritizeWall,
+                isDynamicWall && a_item.walkDist > WALL_IMMEDIATE_RADIUS,
                 a_item.bestRefDist,
-                a_item.isDynamicWall,
+                isDynamicWall,
                 a_item.candidate.ref->GetFormID(),
                 !a_item.candidate.offset.type.IsBed(),
                 a_item.walkDist
             };
         };
-        std::ranges::sort(scoredResults, [&](const ScoredFurniture& a_lhs, const ScoredFurniture& a_rhs) {
-            return sortKey(a_lhs) < sortKey(a_rhs);
-        });
-
-        FurnitureMapping retVal{};
-        retVal.reserve(scoredResults.size());
-        for (const auto& item : scoredResults) {
-            retVal.push_back(item.candidate);
-        }
-        return retVal;
+        std::ranges::sort(scoredResults, {}, sortKey);
+        return scoredResults | std::views::transform(&ScoredFurniture::candidate) | std::ranges::to<FurnitureMapping>();
     }
 
     void Instance::InitializeCenterRefMenu(const FurnitureMapping& a_furnitures, RE::Actor* a_tmpCenter)
@@ -516,11 +466,9 @@ namespace Thread
         const auto actID = std::format("0x{:X}", a_tmpCenter->GetFormID());
         items.emplace_back(actName, "", actID);
         for (const auto& candidate : a_furnitures) {
-            const bool isDynamicWall = candidate.worldCoordinates.has_value();
-            const auto itemName = isDynamicWall ? std::string{} : std::format("{}", candidate.ref->GetDisplayFullName());
+            const auto itemName = candidate.worldCoordinates ? std::string{} : std::format("{}", candidate.ref->GetDisplayFullName());
             const auto itemType = std::format("{}", candidate.offset.type.ToString());
-            const auto formId = candidate.displayFormId ? candidate.displayFormId : (isDynamicWall ? 0u : candidate.ref->GetFormID());
-            const auto itemID = formId ? std::format("0x{:X}", formId) : std::string{};
+            const auto itemID = candidate.displayFormId ? std::format("0x{:X}", candidate.displayFormId) : std::string{};
             items.emplace_back(itemName, itemType, itemID);
         }
         Instance::pendingFurnitureMap = a_furnitures;

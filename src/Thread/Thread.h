@@ -56,10 +56,7 @@ namespace Thread
               alias(alias) {}
             ~Center() = default;
 
-            void SetReference(
-                RE::TESObjectREFR* a_ref,
-                Registry::FurnitureOffset a_offset,
-                std::optional<Registry::Coordinate> a_worldCoord = std::nullopt);
+            void SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset, std::optional<Registry::Coordinate> a_worldCoord = std::nullopt);
             RE::TESObjectREFR* GetRef() const { return alias->GetReference(); }
             Registry::Coordinate GetBaseCoordinates() const;
 
@@ -246,6 +243,8 @@ namespace Thread
         CenterSelection GetSelectionMethod(FurniturePreference furniturePreference);
         void InitializeCenterRefMenu(const FurnitureMapping& a_furnitures, RE::Actor* a_tmpCenter);
         FurnitureMapping GetUniqueFurnituesOfTypeInBound(RE::Actor* a_centerAct, REX::EnumSet<Registry::FurnitureType::Value> a_furnitureTypes);
+        std::vector<const RE::TESObjectREFR*> GetPositionRefs() const;
+        static std::optional<Registry::FurnitureOffset> PickFurnitureOffset(const std::vector<Registry::FurnitureOffset>& a_offsets, const std::function<bool(Registry::FurnitureType)>& a_isCompatible);
         bool GetActiveClips(RE::Actor* a_actor, std::vector<ActiveClip>& a_clips) const;
         bool QueueActorRecoveries(bool a_preparationBarrier);
         void TryStartAnimations();
