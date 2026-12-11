@@ -1577,6 +1577,9 @@ State Ending
 		If (_QuickResetScenes)
 			return
 		EndIf
+		If (HasPlayer && Config.HasVRIK)
+			SexLabUtil.ToggleFreeCamera(0)
+		EndIf
 		CancelPendingAnimations()
 		Config.DisableThreadControl(self as sslThreadController)
 		SendModEvent("SSL_CLEAR_Thread" + tid, "", 1.0)
