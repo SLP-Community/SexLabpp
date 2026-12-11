@@ -1426,6 +1426,9 @@ State Animating
 		OnStageChangedUpdateHUD()
 		ConfigureStageTimer(false)
 		If (!_animationStarted)
+			If (HasPlayer)
+				Config.FastAlignVRIK()
+			EndIf
 			_animationStarted = true
 			SendThreadEvent("AnimationStart")
 			If (LeadIn)
@@ -1573,6 +1576,9 @@ State Ending
 	Event OnBeginState()
 		If (_QuickResetScenes)
 			return
+		EndIf
+		If (HasPlayer && Config.HasVRIK)
+			SexLabUtil.ToggleFreeCamera(0)
 		EndIf
 		CancelPendingAnimations()
 		Config.DisableThreadControl(self as sslThreadController)
@@ -1963,6 +1969,7 @@ EndFunction
 Function InitSceneHUDImpl() native
 Function DestroySceneHUDImpl() native
 Function SetFocusSceneHUDImpl(bool abFocused) native
+bool Function OpenSceneSelectorVRImpl() native
 
 Function UpdateMenuTimerDisplay(float afDuration, float afTime) native
 Function OnStageChangedUpdateHUD() native
