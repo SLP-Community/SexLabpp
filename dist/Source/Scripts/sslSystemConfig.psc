@@ -1367,7 +1367,7 @@ EndFunction
 ; ----------------------------------------------- ;
 
 int Property VRIK_FPP_HMD   = 0 AutoReadOnly   ; 1st Person [Headset Locked to Body]
-int Property VRIK_FPP_FREE  = 1 AutoReadOnly   ; 1st Person [Headset Unlocked]
+int Property VRIK_FPP_FREE  = 1 AutoReadOnly   ; 1st Person [Headset Locked to Body]
 int Property VRIK_TPP_FREE  = 2 AutoReadOnly   ; 3rd Person [Headset Unlocked]
 
 bool _bLockHeight
@@ -1405,24 +1405,19 @@ Function RefreshConfigsVRIK(bool abOverrideConfig=false, int aiPOVMode=-1, \
   _fHeightAdjSpeed = HeightAdjustSpeed
   _fDistNearClip = DistanceNearClip
   ; Mode Dependent
-  If (VR_1st_HMD)
+  If (VR_1st_HMD || VR_1st_FREE)
     _bLockHeight = true
     _iLockHmdToBody = 1
-    _bTrackHead = TrackHead
-    _iTrackHands = TrackHands
+    _bTrackHead = false
     _fDistHideHead = DistanceHideHead
     _fLockHmdDistance = LockHmdDistance
     _fLockHmdTolerance = LockHmdTolerance
     _fLockHmdSpeed = LockHmdSpeed
-  ElseIf (VR_1st_FREE)
-    _bLockHeight = true
-    _iLockHmdToBody = 0
-    _bTrackHead = false
-    _iTrackHands = 0
-    _fDistHideHead = DistanceHideHead
-    _fLockHmdDistance = 0.0
-    _fLockHmdTolerance = 0.0
-    _fLockHmdSpeed = 150.0
+    If (VR_1st_HMD)
+      _iTrackHands = TrackHands
+    Else
+      _iTrackHands = 0
+    EndIf
   ElseIf (VR_3rd_FREE)
     _bLockHeight = LockHeight
     _iLockHmdToBody = 0
@@ -1529,7 +1524,7 @@ Function ApplyConfigsVRIK(bool abEnabled)
   VRIK.VrikSetSetting("lockHmdSpeed", _fLockHmdSpeed)
   ; Other Configs
   _bAnimatingVR = true
-  _bRepositionVRIK = (POVModeVR == VRIK_FPP_FREE)
+  _bRepositionVRIK = (POVModeVR == VRIK_FPP_HMD || POVModeVR == VRIK_FPP_FREE)
   FastAlignVRIK()
   SexLabUtil.SetActorMovement(Game.GetPlayer(), 2)
   _AudioCategoryFST.Mute()
@@ -1537,7 +1532,7 @@ Function ApplyConfigsVRIK(bool abEnabled)
 EndFunction
 
 Function FastAlignVRIK()
-  If (_bAnimatingVR && HasVRIK && POVModeVR == VRIK_FPP_HMD)
+  If (_bAnimatingVR && HasVRIK && (POVModeVR == VRIK_FPP_HMD || POVModeVR == VRIK_FPP_FREE))
     VRIK.VrikSetSetting("lockHmdMinThreshold", 0)
     VRIK.VrikSetSetting("lockHmdMaxThreshold", 0)
     VRIK.VrikSetSetting("lockHmdSpeed", 1000000)
@@ -1562,7 +1557,7 @@ Event OnUpdate()
 EndEvent
 
 int Function UpdatePositioningVRIK(int VRIKRestoreInTicks)
-  If ((!_bAnimatingVR) || (POVModeVR != VRIK_FPP_FREE))
+  If ((!_bAnimatingVR) || (POVModeVR != VRIK_FPP_HMD && POVModeVR != VRIK_FPP_FREE))
     return 0
   EndIf
   If (!_bRepositionVRIK)
@@ -1575,10 +1570,10 @@ int Function UpdatePositioningVRIK(int VRIKRestoreInTicks)
 EndFunction
 
 Function RestoreHmdVRIK()
-  If ((!_bAnimatingVR) || (POVModeVR != VRIK_FPP_FREE))
+  If ((!_bAnimatingVR) || (POVModeVR != VRIK_FPP_HMD && POVModeVR != VRIK_FPP_FREE))
     return
   EndIf
-  VRIK.VrikSetSetting("lockHmdToBody", 2)
+  VRIK.VrikSetSetting("lockHmdToBody", 1)
 EndFunction
 
 Function DoWhiteOutEfffect(int aiOrgasms)

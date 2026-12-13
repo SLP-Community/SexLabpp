@@ -133,6 +133,10 @@ EndFunction
 Function ToggleFreeCamera(int aiForceState = -1) global
 	;[-1:Toggle, 0:TFC_STAYS_OFF, 1:TFC_STAYS_ON]
 	bool bVRMode = GetConfig().HasVRIK
+	If (bVRMode && aiForceState == 0)
+		Utility.SetIniBool("bDisablePlayerCollision:Havok", false)
+		return
+	EndIf
 	If (Game.GetCameraState() == 3)
 		If (aiForceState != 1)
 			If (!bVRMode)
