@@ -525,6 +525,8 @@ EndFunction
 
 sslActorAlias[] Property ActorAlias Auto
 Actor[] _Positions
+Actor[] _PlanckAggressionIgnoredActors
+bool _PlanckAggressionIgnoreActive
 
 String[] _StageHistory
 int Property Stage Hidden
@@ -997,6 +999,7 @@ EndProperty
 
 State Animating
 	Event OnBeginState()
+		ApplyPlanckAggressionIgnore()
 		SetFurnitureIgnored(true)
 		_SFXTimer = Config.SFXDelay
 		_animationSyncPending = false
@@ -1572,6 +1575,7 @@ string[] Function GetInteractionStringArrayImpl(Actor akPosition) native
 State Ending
 	Event OnBeginState()
 		If (_QuickResetScenes)
+			RemovePlanckAggressionIgnore()
 			return
 		EndIf
 		CancelPendingAnimations()
@@ -1591,6 +1595,7 @@ State Ending
 				Utility.Wait(0.05)
 			EndIf
 		EndWhile
+		RemovePlanckAggressionIgnore()
 		SendThreadEvent("AnimationEnding")
 		SendThreadEvent("AnimationEnd")
 		RunHook(Config.HOOKID_END)
@@ -1691,6 +1696,48 @@ Function SetFurnitureIgnored(bool disabling = true)
 	CenterRef.SetDestroyed(disabling)
 	CenterRef.BlockActivation(disabling)
 	CenterRef.SetNoFavorAllowed(disabling)
+EndFunction
+
+Function ApplyPlanckAggressionIgnore()
+	If (_PlanckAggressionIgnoreActive)
+		RemovePlanckAggressionIgnore()
+	Else
+		_PlanckAggressionIgnoredActors = PapyrusUtil.ActorArray(0)
+	EndIf
+	If (SKSE.GetPluginVersion("PLANCK") < 0)
+		return
+	EndIf
+	_PlanckAggressionIgnoreActive = true
+	int i = 0
+	While (i < _Positions.Length)
+		Actor ActorRef = _Positions[i]
+		If (ActorRef && ActorRef != PlayerRef)
+			PLANCK.AddAggressionIgnoredActor(ActorRef)
+			_PlanckAggressionIgnoredActors = PapyrusUtil.PushActor(_PlanckAggressionIgnoredActors, ActorRef)
+		EndIf
+		i += 1
+	EndWhile
+	sslLog.Log("PLANCK aggression ignore added for " + _PlanckAggressionIgnoredActors.Length + " scene actors.")
+EndFunction
+
+Function RemovePlanckAggressionIgnore()
+	If (!_PlanckAggressionIgnoreActive)
+		_PlanckAggressionIgnoredActors = PapyrusUtil.ActorArray(0)
+		return
+	EndIf
+	If (SKSE.GetPluginVersion("PLANCK") > -1)
+		int i = 0
+		While (i < _PlanckAggressionIgnoredActors.Length)
+			Actor ActorRef = _PlanckAggressionIgnoredActors[i]
+			If (ActorRef)
+				PLANCK.RemoveAggressionIgnoredActor(ActorRef)
+			EndIf
+			i += 1
+		EndWhile
+	EndIf
+	sslLog.Log("PLANCK aggression ignore removed for " + _PlanckAggressionIgnoredActors.Length + " scene actors.")
+	_PlanckAggressionIgnoredActors = PapyrusUtil.ActorArray(0)
+	_PlanckAggressionIgnoreActive = false
 EndFunction
 
 int Function IndexTravelComplex(int curIdx, bool abReverse = false, Actor akSkip = None)

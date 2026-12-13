@@ -249,6 +249,7 @@ target("papyrus")
     add_files("dist/Source/Scripts/*.psc")
 
     add_includedirs("dist/Source/Scripts")
+    add_includedirs("xmake/papyrus/include")
     add_includedirs("$(papyrus_include)/SkyrimLovense/Source/Scripts")
     add_includedirs("$(papyrus_include)/PapyrusUtil SE - Modders Scripting Utility Functions/Source/Scripts")
     add_includedirs("$(papyrus_include)/SkyUI SDK/Source/Scripts")
