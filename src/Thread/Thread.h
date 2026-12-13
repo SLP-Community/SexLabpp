@@ -50,9 +50,11 @@ namespace Thread
 
             void SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset);
             RE::TESObjectREFR* GetRef() { return alias->GetReference(); }
+            Registry::Coordinate GetCoordinates() { return playerCoordinates ? *playerCoordinates : Registry::Coordinate(GetRef()); }
 
             RE::BGSRefAlias* alias;
             Registry::FurnitureOffset offset{};
+            std::optional<Registry::Coordinate> playerCoordinates{};
             const Registry::FurnitureDetails* details{ nullptr };
         };
 
