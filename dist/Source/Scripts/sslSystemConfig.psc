@@ -1381,6 +1381,7 @@ float _fLockHmdDistance
 float _fLockHmdTolerance
 float _fLockHmdSpeed
 bool _bAnimatingVR
+bool _bComfortSneakBeforeAnimation
 SoundCategory _AudioCategoryFST
 SoundCategory _AudioCategoryNPCFST
 
@@ -1467,13 +1468,16 @@ Function RefreshConfigsVRIK(bool abOverrideConfig=false, int aiPOVMode=-1, \
 EndFunction
 
 Function ApplyConfigsVRIK(bool abEnabled)
+  bool wasAnimating = _bAnimatingVR
   If (!HasVRIK)
     return
   EndIf
   If (!abEnabled)
-    _bAnimatingVR = false
-    Utility.SetIniBool("bComfortSneak:VR", false)
     VRIK.VrikRestoreSettings()
+    If (wasAnimating)
+      Utility.SetIniBool("bComfortSneak:VR", _bComfortSneakBeforeAnimation)
+    EndIf
+    _bAnimatingVR = false
     _AudioCategoryFST.Unmute()
     _AudioCategoryNPCFST.Unmute()
     return
@@ -1486,6 +1490,9 @@ Function ApplyConfigsVRIK(bool abEnabled)
     VRIK.VrikSetSetting("armLength", afScaleBody) ; or 1.0?
   EndIf
   ; Constant
+  If (!wasAnimating)
+    _bComfortSneakBeforeAnimation = Utility.GetINIBool("bComfortSneak:VR")
+  EndIf
   Utility.SetIniBool("bComfortSneak:VR", true)
   VRIK.VrikSetSetting("enablePosture", 0)
   VRIK.VrikSetSetting("enableBody", 0)
