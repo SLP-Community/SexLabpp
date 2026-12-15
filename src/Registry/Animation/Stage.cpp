@@ -67,16 +67,38 @@ namespace Registry::Animation
         return std::format("{}{}", eventHash, positions[n].GetEvent().data());
     }
 
-    const std::vector<Stage*> Stage::GetOutgoingEdges() const
+    std::vector<Stage*> Stage::GetOutgoingEdges()
     {
         std::vector<Stage*> ret{};
         ret.reserve(outgoingEdges.size());
-        for (auto&& edge : outgoingEdges) {
-            if (const auto stage = edge.lock(); stage) {
+        for (const auto& edge : outgoingEdges) {
+            if (const auto stage = edge.lock()) {
                 ret.push_back(stage.get());
             }
         }
         return ret;
+    }
+
+    std::vector<const Stage*> Stage::GetOutgoingEdges() const
+    {
+        std::vector<const Stage*> ret{};
+        ret.reserve(outgoingEdges.size());
+        for (const auto& edge : outgoingEdges) {
+            if (const auto stage = edge.lock()) {
+                ret.push_back(stage.get());
+            }
+        }
+        return ret;
+    }
+
+    bool Stage::HasOutgoingEdges() const
+    {
+        return std::ranges::any_of(outgoingEdges, [](const auto& edge) { return !edge.expired(); });
+    }
+
+    size_t Stage::GetNumOutgoingEdges() const
+    {
+        return static_cast<size_t>(std::ranges::count_if(outgoingEdges, [](const auto& edge) { return !edge.expired(); }));
     }
 
 
@@ -92,20 +114,23 @@ namespace Registry::Animation
 
     std::vector<const Stage*> Stage::GetLongestPath() const
     {
-        std::unordered_set<const Stage*> visited{};
-        const std::function<std::vector<const Stage*>(const Stage*)> visit = [&](const Stage* stage) {
-            if (!visited.insert(stage).second) {
-                return std::vector<const Stage*>{};
+        std::unordered_set<const Stage*> inPath{};
+        const auto visit = [&](this auto&& self, const Stage* stage) -> std::vector<const Stage*> {
+            if (!inPath.insert(stage).second) {
+                return {};
             }
 
             std::vector<const Stage*> longestPath{ stage };
             for (const auto* next : stage->GetOutgoingEdges()) {
-                const auto path = visit(next);
+                const auto path = self(next);
                 if (path.size() + 1 > longestPath.size()) {
-                    longestPath.assign(path.begin(), path.end());
-                    longestPath.insert(longestPath.begin(), stage);
+                    longestPath.clear();
+                    longestPath.reserve(path.size() + 1);
+                    longestPath.push_back(stage);
+                    longestPath.append_range(path);
                 }
             }
+            inPath.erase(stage);
             return longestPath;
         };
         return visit(this);
@@ -117,51 +142,38 @@ namespace Registry::Animation
         std::unordered_set<const Stage*> visited{};
         std::unordered_map<const Stage*, const Stage*> parent{};
 
+        const auto reconstructPath = [&](const Stage* end) {
+            std::vector<const Stage*> path{};
+            for (const Stage* current = end; current != nullptr;) {
+                path.push_back(current);
+                if (current == this) {
+                    break;
+                }
+                current = parent[current];
+            }
+            std::ranges::reverse(path);
+            return path;
+        };
+
         queue.push(this);
         visited.insert(this);
 
         while (!queue.empty()) {
-            const auto stage = queue.front();
+            const auto* stage = queue.front();
             queue.pop();
 
-            const auto& edges = stage->GetOutgoingEdges();
+            const auto edges = stage->GetOutgoingEdges();
             if (edges.empty()) {
-                std::vector<const Stage*> path{};
-
-                for (auto current = stage; current != nullptr;) {
-                    path.push_back(current);
-                    if (current == this) {
-                        break;
-                    }
-                    current = parent[current];
-                }
-
-                std::reverse(path.begin(), path.end());
-                return path;
+                return reconstructPath(stage);
             }
 
-            bool enqueuedAny = false;
-            for (auto&& edge : edges) {
-                enqueuedAny = true;
+            for (const auto* edge : edges) {
                 if (visited.insert(edge).second) {
                     parent[edge] = stage;
                     queue.push(edge);
                 }
             }
-
-            if (!enqueuedAny) {
-                std::vector<const Stage*> path{};
-                for (auto current = stage; current != nullptr;) {
-                    path.push_back(current);
-                    if (current == this) {
-                        break;
-                    }
-                    current = parent[current];
-                }
-                std::reverse(path.begin(), path.end());
-                return path;
-            }
         }
-        return {};
+        return { this };
     }
 }

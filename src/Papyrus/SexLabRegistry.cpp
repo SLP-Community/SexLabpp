@@ -701,7 +701,7 @@ namespace Papyrus::SexLabRegistry
     int32_t GetNumBranches(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage)
     {
         STAGE(0);
-        return static_cast<int32_t>(stage->GetOutgoingEdges().size());
+        return static_cast<int32_t>(stage->GetNumOutgoingEdges());
     }
 
     std::vector<RE::BSFixedString> GetPathMin(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage)

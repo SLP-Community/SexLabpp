@@ -674,7 +674,7 @@ namespace Thread::Interface
                 graphClickedIndex = i;
 
             const bool isCurrent = i == _graphCurrentIndex;
-            const auto isSinkNode = _graphScene && node.stage && node.stage->GetOutgoingEdges().empty();
+            const auto isSinkNode = _graphScene && node.stage && !node.stage->HasOutgoingEdges();
             const auto fill = isCurrent  ? UI::Theme::Color.accent :
                               hovered    ? UI::Theme::Color.borderHovered :
                               isSinkNode ? UI::Theme::Color.textMuted :

@@ -331,7 +331,7 @@ namespace Registry::Animation
     {
         std::vector<const Stage*> ret{};
         ForEachStage(start.lock().get(), [&](const Stage* stage) {
-            if (stage->GetOutgoingEdges().empty()) {
+            if (!stage->HasOutgoingEdges()) {
                 ret.push_back(stage);
             }
             return false;

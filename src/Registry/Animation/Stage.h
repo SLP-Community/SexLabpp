@@ -29,7 +29,10 @@ namespace Registry::Animation
         _NODISCARD std::vector<RE::BSFixedString> GetAnimationEvents() const;
         _NODISCARD std::vector<Position>& GetPositions() { return positions; }
         _NODISCARD const std::vector<Position>& GetPositions() const { return positions; }
-        _NODISCARD const std::vector<Stage*> GetOutgoingEdges() const;
+        _NODISCARD std::vector<Stage*> GetOutgoingEdges();
+        _NODISCARD std::vector<const Stage*> GetOutgoingEdges() const;
+        _NODISCARD bool HasOutgoingEdges() const;
+        _NODISCARD size_t GetNumOutgoingEdges() const;
 
         _NODISCARD TagData& GetTags() { return tags; }
         _NODISCARD const TagData& GetTags() const { return tags; }
