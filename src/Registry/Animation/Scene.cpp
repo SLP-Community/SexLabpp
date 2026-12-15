@@ -94,8 +94,10 @@ namespace Registry::Animation
     void Scene::Save(YAML::Node& a_node) const
     {
         a_node["enabled"] = isEnabled;
-        auto annotationsNode = a_node["annotations"];
-        tags.Save(annotationsNode);
+        if (!tags.GetAnnotations().empty()) {
+            auto annotationsNode = a_node["annotations"];
+            tags.Save(annotationsNode);
+        }
         ForEachStage(start.lock().get(), [&](const Stage* stage) {
             auto node = a_node[stage->GetId().data()];
             stage->Save(node);

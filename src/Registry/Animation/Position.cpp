@@ -75,13 +75,19 @@ namespace Registry::Animation
 
     void Position::Save(YAML::Node& a_node) const
     {
-        if (!offset.HasChanges() && !tags.GetAnnotations().empty()) {
+        const bool hasOffset = offset.HasChanges();
+        const bool hasAnnotations = !tags.GetAnnotations().empty();
+        if (!hasOffset && !hasAnnotations) {
             return;
         }
-        auto annotationsNode = a_node["annotations"];
-        auto transformNode = a_node["transform"];
-        offset.Save(transformNode);
-        tags.Save(annotationsNode);
+        if (hasOffset) {
+            auto transformNode = a_node["transform"];
+            offset.Save(transformNode);
+        }
+        if (hasAnnotations) {
+            auto annotationsNode = a_node["annotations"];
+            tags.Save(annotationsNode);
+        }
     }
 
     void Position::Load(const YAML::Node& a_node)

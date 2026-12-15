@@ -83,14 +83,15 @@ namespace Registry
         void AddTag(const TagData& a_tag);
         void AddTag(RE::BSFixedString a_tag);
         /// @brief Add an annotation to this tag data
-        bool AddAnnotation(RE::BSFixedString a_tag) const;
+        bool AddAnnotation(RE::BSFixedString a_tag);
 
         /// @brief Remove (all of) the arguments tags from this
         void RemoveTag(Tag a_tag);
         void RemoveTag(const TagData& a_tag);
         void RemoveTag(const RE::BSFixedString& a_tag);
         /// @brief Remove an annotation from this tag data
-        bool RemoveAnnotation(const RE::BSFixedString& a_tag) const;
+        bool RemoveAnnotation(const RE::BSFixedString& a_tag);
+        void ClearAnnotations();
 
         /// @brief Get the intersection of this and the argument tags
         void IntersectTags(const TagData& a_tags);
@@ -108,7 +109,7 @@ namespace Registry
 
         /// @brief get all tags in this data in a single vector
         std::vector<RE::BSFixedString> AsVector() const;
-        std::vector<RE::BSFixedString> GetAnnotations() const { return _annotations; };
+        const std::vector<RE::BSFixedString>& GetAnnotations() const { return _annotations; }
 
       public:
         void Save(YAML::Node& a_node) const;
@@ -119,10 +120,12 @@ namespace Registry
         void RemoveExtraTag(const RE::BSFixedString& a_tag);
         bool HasExtraTag(const RE::BSFixedString& a_tag) const;
         bool HasAnnotation(const RE::BSFixedString& a_tag) const;
+        _NODISCARD stl::enumeration<Tag> GetEffectiveBaseTags() const { return _basetags | _annoBasetags; }
 
         stl::enumeration<Tag> _basetags;
+        stl::enumeration<Tag> _annoBasetags;
         std::vector<RE::BSFixedString> _extratags;
-        mutable std::vector<RE::BSFixedString> _annotations;
+        std::vector<RE::BSFixedString> _annotations;
     };
 
     class TagDetails

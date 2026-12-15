@@ -137,43 +137,57 @@ namespace Registry
 
     void TagData::IntersectTags(const TagData& a_tags)
     {
-        _basetags.set((_basetags & a_tags._basetags).get());
+        const auto otherBase = a_tags.GetEffectiveBaseTags();
+        _basetags &= otherBase;
+        _annoBasetags &= otherBase;
         std::erase_if(_extratags, [&](const auto& tag) { return !a_tags.HasTag(tag); });
         std::erase_if(_annotations, [&](const auto& tag) { return !a_tags.HasTag(tag); });
     }
 
-    bool TagData::RemoveAnnotation(const RE::BSFixedString& a_tag) const
+    bool TagData::RemoveAnnotation(const RE::BSFixedString& a_tag)
     {
-        const auto where = std::find(_annotations.begin(), _annotations.end(), a_tag);
-        if (where == _annotations.end())
+        const auto where = std::ranges::find(_annotations, a_tag);
+        if (where == _annotations.end()) {
             return false;
+        }
+        if (const auto tagIt = TagTable.find(a_tag); tagIt != TagTable.end()) {
+            _annoBasetags.reset(tagIt->second);
+        }
         _annotations.erase(where);
         return true;
     }
 
+    void TagData::ClearAnnotations()
+    {
+        _annotations.clear();
+        _annoBasetags.reset();
+    }
+
     bool TagData::HasTag(Tag a_tag) const
     {
-        return _basetags.all(a_tag);
+        return GetEffectiveBaseTags().all(a_tag);
     }
 
     bool TagData::HasTag(const RE::BSFixedString& a_tag) const
     {
         const auto where = TagTable.find(a_tag);
         if (where != TagTable.end()) {
-            return _basetags.all(where->second);
+            return HasTag(where->second);
         }
         return HasExtraTag(a_tag) || HasAnnotation(a_tag);
     }
 
     bool TagData::HasTags(const TagData& a_tag, bool a_all) const
     {
+        const auto myBase = GetEffectiveBaseTags();
+        const auto otherBase = a_tag.GetEffectiveBaseTags();
         if (a_all) {
-            return _basetags.all(a_tag._basetags.get()) &&
+            return myBase.all(otherBase.get()) &&
                    std::ranges::all_of(a_tag._extratags, [&](const auto& tag) { return HasTag(tag); }) &&
                    std::ranges::all_of(a_tag._annotations, [&](const auto& tag) { return HasTag(tag); });
         } else {
             return a_tag.IsEmpty() ||
-                   _basetags.any(a_tag._basetags.get()) ||
+                   myBase.any(otherBase.get()) ||
                    std::ranges::any_of(a_tag._extratags, [&](const auto& tag) { return HasTag(tag); }) ||
                    std::ranges::any_of(a_tag._annotations, [&](const auto& tag) { return HasTag(tag); });
         }
@@ -181,58 +195,65 @@ namespace Registry
 
     uint32_t TagData::CountTags(const TagData& a_tag) const
     {
-        return std::popcount((a_tag._basetags & _basetags).underlying()) +
-               static_cast<uint32_t>(std::ranges::count_if(_extratags, [&](const auto& tag) { return a_tag.HasTag(tag); })) +
-               static_cast<uint32_t>(std::ranges::count_if(_annotations, [&](const auto& tag) { return a_tag.HasTag(tag); }));
+        const auto baseMatches = std::popcount((GetEffectiveBaseTags() & a_tag.GetEffectiveBaseTags()).underlying());
+        const auto extraMatches = std::ranges::count_if(_extratags, [&](const auto& tag) { return a_tag.HasTag(tag); });
+        const auto annoMatches = std::ranges::count_if(_annotations, [&](const auto& tag) {
+            return !TagTable.contains(tag) && a_tag.HasTag(tag);
+        });
+        return static_cast<uint32_t>(baseMatches + extraMatches + annoMatches);
     }
 
     bool TagData::IsEmpty() const
     {
-        return _basetags.underlying() == 0 && _extratags.empty() && _annotations.empty();
+        return _basetags.underlying() == 0 && _annoBasetags.underlying() == 0 && _extratags.empty() && _annotations.empty();
     }
 
     bool TagData::HasAnnotation(const RE::BSFixedString& a_tag) const
     {
-        return std::find(_annotations.begin(), _annotations.end(), a_tag) != _annotations.end();
+        return std::ranges::contains(_annotations, a_tag);
     }
 
-    bool TagData::AddAnnotation(RE::BSFixedString a_tag) const
+    bool TagData::AddAnnotation(RE::BSFixedString a_tag)
     {
-        if (std::find(_annotations.begin(), _annotations.end(), a_tag) != _annotations.end())
+        if (a_tag.empty() || HasTag(a_tag)) {
             return false;
-        _annotations.push_back(a_tag);
+        }
+        if (const auto where = TagTable.find(a_tag); where != TagTable.end()) {
+            _annoBasetags.set(where->second);
+        }
+        _annotations.push_back(std::move(a_tag));
         return true;
     }
 
     std::vector<RE::BSFixedString> TagData::AsVector() const
     {
         std::vector<RE::BSFixedString> ret{ _extratags.begin(), _extratags.end() };
-        for (auto&& [tag_str, tag] : TagTable)
-            if (_basetags.all(tag))
+        ret.reserve(ret.size() + static_cast<size_t>(std::popcount(_basetags.underlying())) + _annotations.size());
+        for (auto&& [tag_str, tag] : TagTable) {
+            if (_basetags.all(tag)) {
                 ret.push_back(tag_str);
-        for (auto&& tag : _annotations)
-            ret.push_back(tag);
+            }
+        }
+        ret.append_range(_annotations);
         return ret;
     }
 
     void TagData::AddExtraTag(const RE::BSFixedString& a_tag)
     {
-        if (HasExtraTag(a_tag))
+        if (HasExtraTag(a_tag)) {
             return;
+        }
         _extratags.push_back(a_tag);
     }
 
     void TagData::RemoveExtraTag(const RE::BSFixedString& a_tag)
     {
-        const auto where = std::find(_extratags.begin(), _extratags.end(), a_tag);
-        if (where == _extratags.end())
-            return;
-        _extratags.erase(where);
+        std::erase(_extratags, a_tag);
     }
 
     bool TagData::HasExtraTag(const RE::BSFixedString& a_tag) const
     {
-        return std::find(_extratags.begin(), _extratags.end(), a_tag) != _extratags.end();
+        return std::ranges::contains(_extratags, a_tag);
     }
 
     TagDetails::TagDetails(const std::string_view a_tags) :
@@ -284,7 +305,7 @@ namespace Registry
 
     void TagData::Load(const YAML::Node& a_node)
     {
-        _annotations.clear();
+        ClearAnnotations();
         for (auto&& anno : a_node) {
             AddAnnotation(anno.as<std::string>());
         }

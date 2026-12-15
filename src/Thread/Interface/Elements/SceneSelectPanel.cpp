@@ -47,27 +47,22 @@ namespace Thread::Interface
         e.annotations = trimmed;
 
         auto* lib = Registry::Library::GetSingleton();
-        const auto* scene = lib->GetSceneById(RE::BSFixedString{ e.id.c_str() });
-        if (!scene) {
-            logger::error("Scene not found: {}", e.id);
-            return;
-        }
-        for (const auto& a : scene->GetTags().GetAnnotations()) {
-            lib->EditScene(RE::BSFixedString{ e.id.c_str() }, [&](Registry::Animation::Scene* s) {
-                s->GetTags().RemoveAnnotation(a);
-            });
-        }
-        std::istringstream ss(trimmed);
-        std::string token;
-        while (std::getline(ss, token, ',')) {
-            const auto start = token.find_first_not_of(' ');
-            const auto end = token.find_last_not_of(' ');
-            if (start != std::string::npos) {
-                lib->EditScene(RE::BSFixedString{ e.id.c_str() }, [&](Registry::Animation::Scene* s) {
-                    s->GetTags().AddAnnotation(RE::BSFixedString{
+        const bool found = lib->EditScene(RE::BSFixedString{ e.id.c_str() }, [&](Registry::Animation::Scene* s) {
+            auto& tags = s->GetTags();
+            tags.ClearAnnotations();
+            std::istringstream ss(trimmed);
+            std::string token;
+            while (std::getline(ss, token, ',')) {
+                const auto start = token.find_first_not_of(' ');
+                const auto end = token.find_last_not_of(' ');
+                if (start != std::string::npos) {
+                    tags.AddAnnotation(RE::BSFixedString{
                         token.substr(start, end - start + 1).c_str() });
-                });
+                }
             }
+        });
+        if (!found) {
+            logger::error("Scene not found: {}", e.id);
         }
     }
 

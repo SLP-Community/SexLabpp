@@ -39,8 +39,10 @@ namespace Registry::Animation
 
     void Stage::Save(YAML::Node& a_node) const
     {
-        auto annotationsNode = a_node["annotations"];
-        tags.Save(annotationsNode);
+        if (!tags.GetAnnotations().empty()) {
+            auto annotationsNode = a_node["annotations"];
+            tags.Save(annotationsNode);
+        }
         for (size_t i = 0; i < positions.size(); i++) {
             auto node = a_node[i];
             positions[i].Save(node);
