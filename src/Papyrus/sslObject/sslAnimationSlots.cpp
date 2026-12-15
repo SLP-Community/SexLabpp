@@ -89,7 +89,6 @@ namespace Papyrus::AnimationSlots
             ret.reserve(a_returnsize);
         auto tags = Registry::TagDetails{ a_tags };
         const auto lib = Registry::Library::GetSingleton();
-        RE::BSFixedString hash = "";
         lib->ForEachPackage([&](const Registry::Animation::AnimPack* package) {
             if (!a_package.empty() && package->GetName() != a_package)
                 return false;
@@ -101,17 +100,15 @@ namespace Papyrus::AnimationSlots
                 if (!scene->IsCompatibleTags(tags))
                     continue;
                 ret.push_back(scene.get());
-                return a_returnsize > 0 && ret.size() == a_returnsize;
+                if (a_returnsize > 0 && ret.size() == a_returnsize)
+                    return true;
             }
             return false;
         });
-        std::sort(ret.begin(), ret.end(), [](const Registry::Animation::Scene*& a, const auto& b) {
+        std::ranges::sort(ret, [](const auto* a, const auto* b) {
             return a->GetName() < b->GetName();
         });
-        std::vector<RE::BSFixedString> ids{};
-        ids.reserve(ret.size());
-        std::ranges::transform(ret, std::back_inserter(ids), [](const auto& it) { return it->GetId2(); });
-        return ids;
+        return ret | std::views::transform([](const auto* it) { return it->GetId2(); }) | std::ranges::to<std::vector>();
     }
 
 }  // namespace Papyrus::AnimationSlots

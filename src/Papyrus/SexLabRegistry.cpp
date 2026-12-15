@@ -21,18 +21,35 @@ namespace Papyrus::SexLabRegistry
         return argRet;                                   \
     }
 
-#define POSITION(argRet)                                     \
-    const auto positions = stage->GetPositions();            \
-    if (n < 0 || static_cast<size_t>(n) >= positions.size()) { \
-        a_vm->TraceStack("Invalid position idx", a_stackID); \
-        return argRet;                                       \
-    }                                                        \
-    const auto position = positions[n];
+#define POSITION(argRet)                                         \
+    const auto& positions = stage->GetPositions();               \
+    if (n < 0 || static_cast<size_t>(n) >= positions.size()) {   \
+        a_vm->TraceStack("Invalid position idx", a_stackID);     \
+        return argRet;                                           \
+    }                                                            \
+    const auto& position = positions[n];
 
-#define POSITION_META(argRet)                                \
-    if (n < 0 || n >= scene->GetPositions().size()) {        \
-        a_vm->TraceStack("Invalid position idx", a_stackID); \
-        return argRet;                                       \
+#define POSITION_META(argRet)                                               \
+    if (n < 0 || static_cast<size_t>(n) >= scene->GetPositions().size()) {  \
+        a_vm->TraceStack("Invalid position idx", a_stackID);                \
+        return argRet;                                                      \
+    }
+
+    namespace
+    {
+        template <typename Fn>
+        bool EditSceneTags(VM* a_vm, StackID a_stackID, const RE::BSFixedString& a_id, Fn&& a_fn)
+        {
+            bool result = false;
+            const bool foundScene = Registry::Library::GetSingleton()->EditScene(a_id, [&](Registry::Animation::Scene* scene) {
+                result = a_fn(scene);
+            });
+            if (!foundScene) {
+                a_vm->TraceStack("Invalid scene id", a_stackID);
+                return false;
+            }
+            return result;
+        }
     }
 
     int32_t GetRaceID(STATICARGS, RE::Actor* a_actor)
@@ -520,15 +537,15 @@ namespace Papyrus::SexLabRegistry
 
     bool AddSceneTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_tag)
     {
-        return Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
-            scene->GetTags().AddAnnotation(a_tag);
+        return EditSceneTags(a_vm, a_stackID, a_id, [&](Registry::Animation::Scene* scene) {
+            return scene->GetTags().AddAnnotation(a_tag);
         });
     }
 
     bool RemoveSceneTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_tag)
     {
-        return Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
-            scene->GetTags().RemoveAnnotation(a_tag);
+        return EditSceneTags(a_vm, a_stackID, a_id, [&](Registry::Animation::Scene* scene) {
+            return scene->GetTags().RemoveAnnotation(a_tag);
         });
     }
 
@@ -553,23 +570,25 @@ namespace Papyrus::SexLabRegistry
 
     bool AddStageTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, RE::BSFixedString a_tag)
     {
-        return Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        return EditSceneTags(a_vm, a_stackID, a_id, [&](Registry::Animation::Scene* scene) {
             const auto stage = scene->GetStageById(a_stage);
             if (!stage) {
-                return;
+                a_vm->TraceStack("Invalid stage id", a_stackID);
+                return false;
             }
-            stage->GetTags().AddAnnotation(a_tag);
+            return stage->GetTags().AddAnnotation(a_tag);
         });
     }
 
     bool RemoveStageTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, RE::BSFixedString a_tag)
     {
-        return Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        return EditSceneTags(a_vm, a_stackID, a_id, [&](Registry::Animation::Scene* scene) {
             const auto stage = scene->GetStageById(a_stage);
             if (!stage) {
-                return;
+                a_vm->TraceStack("Invalid stage id", a_stackID);
+                return false;
             }
-            stage->GetTags().RemoveAnnotation(a_tag);
+            return stage->GetTags().RemoveAnnotation(a_tag);
         });
     }
 
@@ -597,29 +616,35 @@ namespace Papyrus::SexLabRegistry
 
     bool AddPositionTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag)
     {
-        return Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        return EditSceneTags(a_vm, a_stackID, a_id, [&](Registry::Animation::Scene* scene) {
             const auto stage = scene->GetStageById(a_stage);
             if (!stage) {
-                return;
+                a_vm->TraceStack("Invalid stage id", a_stackID);
+                return false;
             }
-            if (n < 0 || static_cast<size_t>(n) >= stage->GetPositions().size()) {
-                return;
+            auto& positions = stage->GetPositions();
+            if (n < 0 || static_cast<size_t>(n) >= positions.size()) {
+                a_vm->TraceStack("Invalid position idx", a_stackID);
+                return false;
             }
-            stage->GetPositions()[n].GetTags().AddAnnotation(a_tag);
+            return positions[n].GetTags().AddAnnotation(a_tag);
         });
     }
 
     bool RemovePositionTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag)
     {
-        return Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        return EditSceneTags(a_vm, a_stackID, a_id, [&](Registry::Animation::Scene* scene) {
             const auto stage = scene->GetStageById(a_stage);
             if (!stage) {
-                return;
+                a_vm->TraceStack("Invalid stage id", a_stackID);
+                return false;
             }
-            if (n < 0 || static_cast<size_t>(n) >= stage->GetPositions().size()) {
-                return;
+            auto& positions = stage->GetPositions();
+            if (n < 0 || static_cast<size_t>(n) >= positions.size()) {
+                a_vm->TraceStack("Invalid position idx", a_stackID);
+                return false;
             }
-            stage->GetPositions()[n].GetTags().RemoveAnnotation(a_tag);
+            return positions[n].GetTags().RemoveAnnotation(a_tag);
         });
     }
 
@@ -627,7 +652,7 @@ namespace Papyrus::SexLabRegistry
     {
         STAGE("");
         if (n < 0 || static_cast<size_t>(n) >= stage->GetPositions().size()) {
-            a_vm->TraceStack("GetAnimationEvent: Index out of bounds", 1);
+            a_vm->TraceStack("GetAnimationEvent: Index out of bounds", a_stackID);
             return "";
         }
         return stage->GetAnimationEvent(n);
@@ -710,7 +735,8 @@ namespace Papyrus::SexLabRegistry
     bool IsSimilarPosition(STATICARGS, RE::BSFixedString a_id, int n, int m)
     {
         SCENE(false);
-        if (n < 0 || m < 0 || n >= scene->GetPositions().size() || m >= scene->GetPositions().size()) {
+        const auto count = scene->GetPositions().size();
+        if (n < 0 || m < 0 || static_cast<size_t>(n) >= count || static_cast<size_t>(m) >= count) {
             a_vm->TraceStack("Invalid position idx", a_stackID);
             return false;
         }
@@ -748,15 +774,16 @@ namespace Papyrus::SexLabRegistry
     std::vector<RE::BSFixedString> GetClimaxStages(STATICARGS, RE::BSFixedString a_id, int32_t n)
     {
         SCENE({});
-        if (n >= scene->GetPositions().size()) {
+        if (n < -1 || (n >= 0 && static_cast<size_t>(n) >= scene->GetPositions().size())) {
             a_vm->TraceStack("Invalid position idx", a_stackID);
             return {};
         }
         const auto stages = scene->GetClimaxStages();
         std::vector<RE::BSFixedString> ret{};
         for (auto&& stage : stages) {
-            if (n == -1 || stage->GetPositions()[n].IsClimax())
+            if (n == -1 || (static_cast<size_t>(n) < stage->GetPositions().size() && stage->GetPositions()[n].IsClimax())) {
                 ret.push_back(stage->GetId2());
+            }
         }
         return ret;
     }
@@ -918,15 +945,17 @@ namespace Papyrus::SexLabRegistry
 
     void SetStageOffset(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, float a_value, Registry::CoordinateType a_idx)
     {
-        bool fouundScene = Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        const bool foundScene = Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
             POSITION_META((void)0);
             if (a_idx < Registry::CoordinateType::X || a_idx >= Registry::CoordinateType::Total) {
                 a_vm->TraceStack("Invalid offset idx", a_stackID);
                 return;
             }
             if (a_stage.empty()) {
-                scene->ForEachStage([&](Registry::Animation::Stage* a_stage) {
-                    a_stage->GetPositions()[n].GetOffset().SetOffset(a_value, a_idx);
+                scene->ForEachStage([&](Registry::Animation::Stage* stage) {
+                    if (static_cast<size_t>(n) < stage->GetPositions().size()) {
+                        stage->GetPositions()[n].GetOffset().SetOffset(a_value, a_idx);
+                    }
                     return false;
                 });
             } else {
@@ -935,10 +964,14 @@ namespace Papyrus::SexLabRegistry
                     a_vm->TraceStack("Invalid stage id", a_stackID);
                     return;
                 }
+                if (static_cast<size_t>(n) >= stage->GetPositions().size()) {
+                    a_vm->TraceStack("Invalid position idx", a_stackID);
+                    return;
+                }
                 stage->GetPositions()[n].GetOffset().SetOffset(a_value, a_idx);
             }
         });
-        if (!fouundScene) {
+        if (!foundScene) {
             a_vm->TraceStack("Invalid scene id", a_stackID);
             return;
         }
@@ -946,7 +979,7 @@ namespace Papyrus::SexLabRegistry
 
     void SetStageOffsetA(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, std::vector<float> a_newoffset)
     {
-        bool foundScene = Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        const bool foundScene = Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
             POSITION_META((void)0);
             if (a_newoffset.size() < Registry::CoordinateType::Total) {
                 a_vm->TraceStack("New offsets are of incorrect size", a_stackID);
@@ -954,14 +987,20 @@ namespace Papyrus::SexLabRegistry
             }
             const Registry::Coordinate coordinate{ a_newoffset };
             if (a_stage.empty()) {
-                scene->ForEachStage([&](Registry::Animation::Stage* a_stage) {
-                    a_stage->GetPositions()[n].GetOffset().SetOffset(coordinate);
+                scene->ForEachStage([&](Registry::Animation::Stage* stage) {
+                    if (static_cast<size_t>(n) < stage->GetPositions().size()) {
+                        stage->GetPositions()[n].GetOffset().SetOffset(coordinate);
+                    }
                     return false;
                 });
             } else {
                 const auto stage = scene->GetStageById(a_stage);
                 if (!stage) {
                     a_vm->TraceStack("Invalid stage id", a_stackID);
+                    return;
+                }
+                if (static_cast<size_t>(n) >= stage->GetPositions().size()) {
+                    a_vm->TraceStack("Invalid position idx", a_stackID);
                     return;
                 }
                 stage->GetPositions()[n].GetOffset().SetOffset(coordinate);
@@ -975,13 +1014,17 @@ namespace Papyrus::SexLabRegistry
 
     void ResetStageOffset(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n)
     {
-        bool foundScene = !Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
+        const bool foundScene = Registry::Library::GetSingleton()->EditScene(a_id, [&](auto scene) {
             const auto stage = scene->GetStageById(a_stage);
             if (!stage) {
                 a_vm->TraceStack("Invalid stage id", a_stackID);
                 return;
             }
             POSITION_META((void)0);
+            if (static_cast<size_t>(n) >= stage->GetPositions().size()) {
+                a_vm->TraceStack("Invalid position idx", a_stackID);
+                return;
+            }
             stage->GetPositions()[n].GetOffset().ResetOffset();
         });
         if (!foundScene) {

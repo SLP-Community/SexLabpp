@@ -105,24 +105,24 @@ bool Function AddSceneTag(String asSceneId, String asTag) native global
 bool Function RemoveSceneTag(String asSceneId, String asTag) native global
 
 ; Get all of this stage's tags
-String[] Function GetStageTags(String asID,String asStageId) native global
+String[] Function GetStageTags(String asSceneId, String asStage) native global
 ; Check if some given tag is part of a given stage
-bool Function HasStageTag(String asID, String asStage, String asTag) native global
-bool Function HasStageTagA(String asID, String asStage, String[] asTags) native global
+bool Function HasStageTag(String asSceneId, String asStage, String asTag) native global
+bool Function HasStageTagA(String asSceneId, String asStage, String[] asTags) native global
 ; Add a tag (annotation) to the given stage
-bool Function AddStageTag(String asStageId, String asStage, String asTag) native global
+bool Function AddStageTag(String asSceneId, String asStage, String asTag) native global
 ; Remove a tag (annotation) from the given stage. Return true if the tag was successfully removed, false otherwise
-bool Function RemoveStageTag(String asStageId, String asStage, String asTag) native global
+bool Function RemoveStageTag(String asSceneId, String asStage, String asTag) native global
 
 ; Get all of this position's tags
-String[] Function GetPositionTags(String asStageId, String asStage, int n) native global
+String[] Function GetPositionTags(String asSceneId, String asStage, int n) native global
 ; Check if some given tag is part of a given position
-bool Function HasPositionTag(String asID, String asStage, int n, String asTag) native global
-bool Function HasPositionTagA(String asID, String asStage, int n, String[] asTags) native global
+bool Function HasPositionTag(String asSceneId, String asStage, int n, String asTag) native global
+bool Function HasPositionTagA(String asSceneId, String asStage, int n, String[] asTags) native global
 ; Add a tag (annotation) to the given position
-bool Function AddPositionTag(String asStageId, String asStage, int n, String asTag) native global
+bool Function AddPositionTag(String asSceneId, String asStage, int n, String asTag) native global
 ; Remove a tag (annotation) from the given position
-bool Function RemovePositionTag(String asStageId, String asStage, int n, String asTag) native global
+bool Function RemovePositionTag(String asSceneId, String asStage, int n, String asTag) native global
 
 ; --- Animation
 
