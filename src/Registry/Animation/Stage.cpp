@@ -8,10 +8,11 @@
 namespace Registry::Animation
 {
     Stage::Stage(std::ifstream& a_stream, std::string_view a_eventHash, uint8_t a_version) :
-      id(std::string(Decode::ID_SIZE, '\0')),
       eventHash(a_eventHash)
     {
-        a_stream.read(id.data(), Decode::ID_SIZE);
+        std::string rawId(Decode::ID_SIZE, '\0');
+        a_stream.read(rawId.data(), Decode::ID_SIZE);
+        id = rawId;
 
         const auto positionCount = Decode::Read<uint64_t>(a_stream);
         positions.reserve(positionCount);
@@ -27,15 +28,11 @@ namespace Registry::Animation
     Stage::Stage(const Legacy::Stage& a_legacyStage, std::string_view a_eventHash) :
       id(a_legacyStage.id),
       eventHash(a_eventHash),
+      positions(a_legacyStage.positions | std::views::transform([](const auto& pos) { return Position{ pos }; }) | std::ranges::to<std::vector>()),
       tags(a_legacyStage.tags),
       fixedDuration(a_legacyStage.fixedlength),
       navigationText(a_legacyStage.navtext)
-    {
-        positions.reserve(a_legacyStage.positions.size());
-        for (auto&& legacyPosition : a_legacyStage.positions) {
-            positions.emplace_back(legacyPosition);
-        }
-    }
+    {}
 
     void Stage::Save(YAML::Node& a_node) const
     {
@@ -104,12 +101,9 @@ namespace Registry::Animation
 
     std::vector<RE::BSFixedString> Stage::GetAnimationEvents() const
     {
-        std::vector<RE::BSFixedString> events;
-        events.reserve(positions.size());
-        for (size_t i = 0; i < positions.size(); i++) {
-            events.emplace_back(GetAnimationEvent(i));
-        }
-        return events;
+        return positions | std::views::transform([this](const auto& pos) {
+            return RE::BSFixedString{ std::format("{}{}", eventHash, pos.GetEvent().data()) };
+        }) | std::ranges::to<std::vector>();
     }
 
     std::vector<const Stage*> Stage::GetLongestPath() const

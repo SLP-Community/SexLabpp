@@ -1,6 +1,7 @@
 ﻿#pragma once
 
-#include "Legacy/Animation.h"
+#include "Registry/Define/Fragment.h"
+#include "Registry/Define/Sex.h"
 #include "Registry/Define/Tags.h"
 #include "Registry/Define/Transform.h"
 
@@ -38,10 +39,8 @@ namespace Registry::Animation
 
         _NODISCARD const RE::BSFixedString& GetEvent() const { return event; }
         _NODISCARD bool IsClimax() const { return climax; }
-        _NODISCARD TagData& GetTags() { return tags; }
-        _NODISCARD const TagData& GetTags() const { return tags; }
-        _NODISCARD Transform& GetOffset() { return offset; }
-        _NODISCARD const Transform& GetOffset() const { return offset; }
+        _NODISCARD auto&& GetTags(this auto&& self) { return self.tags; }
+        _NODISCARD auto&& GetOffset(this auto&& self) { return self.offset; }
         _NODISCARD REX::EnumSet<StripParts> GetStrips() const { return strips; }
 
       private:
@@ -59,8 +58,7 @@ namespace Registry::Animation
         PositionMetaData(const Legacy::PositionInfo& a_legacyPositionInfo);
         ~PositionMetaData() = default;
 
-        _NODISCARD ActorFragment& get() { return data; }
-        _NODISCARD const ActorFragment& get() const { return data; }
+        _NODISCARD auto&& get(this auto&& self) { return self.data; }
 
         _NODISCARD bool IsHuman() const { return data.IsHuman(); }
         _NODISCARD bool IsMale() const { return data.IsSex(Sex::Male); }

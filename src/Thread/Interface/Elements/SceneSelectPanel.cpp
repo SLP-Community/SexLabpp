@@ -77,7 +77,7 @@ namespace Thread::Interface
 
         for (const auto* sc : inst->GetThreadScenes()) {
             SceneEntry e;
-            e.id = sc->GetId();
+            e.id = sc->GetId().c_str();
             e.name = sc->GetName();
             e.isActive = (sc == active);
             if (const auto* pkg = lib->GetPackageFromScene(sc)) {

@@ -103,7 +103,7 @@ namespace Registry
         std::shared_lock lock{ _mScenes };
         for (auto&& package : packages) {
             for (auto&& scene : package->GetScenes()) {
-                if (a_name == RE::BSFixedString(scene->GetName().data()))
+                if (a_name == scene->GetName().c_str())
                     return scene.get();
             }
         }
@@ -115,7 +115,7 @@ namespace Registry
         std::shared_lock lock{ _mScenes };
         for (auto&& package : packages) {
             for (auto&& stage : package->GetStages()) {
-                if (a_id == stage->GetId2())
+                if (a_id == stage->GetId())
                     return stage;
             }
         }

@@ -7,15 +7,10 @@ namespace Registry::Animation
 {
     std::vector<const Stage*> AnimPack::GetStages() const
     {
-        std::vector<const Stage*> ret{};
-        ret.reserve(stages.size());
-        for (auto&& stage : stages) {
-            ret.push_back(stage.get());
-        }
-        return ret;
+        return stages | std::views::transform([](const auto& stage) -> const Stage* { return stage.get(); }) | std::ranges::to<std::vector>();
     }
 
-    AnimPack::AnimPack(const fs::path a_file)
+    AnimPack::AnimPack(const fs::path& a_file)
     {
         std::ifstream stream(a_file, std::ios::binary);
         stream.unsetf(std::ios::skipws);
@@ -24,8 +19,7 @@ namespace Registry::Animation
         uint8_t version;
         stream.read(reinterpret_cast<char*>(&version), 1);
         if (version < kMinVersion || version > kCurrentVersion) {
-            const auto err = std::format("Invalid version: {}", version);
-            throw std::runtime_error(err.c_str());
+            throw std::runtime_error(std::format("Invalid version: {}", version));
         } else if (version <= kFinalLegacyVersion) {
             Legacy::AnimPackage legacyPack{ stream, version };
             name = legacyPack.name;
@@ -33,9 +27,8 @@ namespace Registry::Animation
             hash = legacyPack.hash;
 
             scenes.reserve(legacyPack.scenes.size());
-            for (auto&& legacyScene : legacyPack.scenes) {
-                auto scene = std::make_unique<Scene>(*legacyScene, hash, &stages);
-                scenes.push_back(std::move(scene));
+            for (const auto& legacyScene : legacyPack.scenes) {
+                scenes.push_back(std::make_unique<Scene>(*legacyScene, hash, stages));
             }
         } else {
             Decode::Read(stream, name);

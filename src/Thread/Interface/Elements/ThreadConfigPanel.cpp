@@ -51,9 +51,8 @@ namespace Thread::Interface
                 pool.push_back(s);
         if (pool.empty())
             return;
-        const std::string id{ Random::draw(pool)->GetId() };
         Script::DispatchMethodCall(a_hud.GetThreadScript(), "ResetScene",
-            a_hud.GetCallback(), RE::BSFixedString{ id.c_str() });
+            a_hud.GetCallback(), Random::draw(pool)->GetId());
     }
 
     void ThreadConfigPanel::OnMoveScene(SceneHUD& a_hud)

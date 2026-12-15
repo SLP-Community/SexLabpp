@@ -12,8 +12,13 @@ namespace Registry::Animation
         constexpr static inline size_t kCurrentVersion = 5;
 
       public:
-        AnimPack(const fs::path a_file);
+        AnimPack(const fs::path& a_file);
         ~AnimPack() = default;
+
+        AnimPack(const AnimPack&) = delete;
+        AnimPack& operator=(const AnimPack&) = delete;
+        AnimPack(AnimPack&&) = delete;
+        AnimPack& operator=(AnimPack&&) = delete;
 
         _NODISCARD std::string_view GetHash() const { return hash; }
         _NODISCARD RE::BSFixedString GetName() const { return name; }

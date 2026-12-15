@@ -6,12 +6,7 @@ namespace Papyrus::AnimationSlots
 {
     inline std::vector<RE::BSFixedString> ScenesToString(const std::vector<const Registry::Animation::Scene*>& a_scenes)
     {
-        std::vector<RE::BSFixedString> ret{};
-        ret.reserve(a_scenes.size());
-        for (auto&& scene : a_scenes) {
-            ret.push_back(scene->GetId2());
-        }
-        return ret;
+        return a_scenes | std::views::transform([](const auto* scene) { return scene->GetId(); }) | std::ranges::to<std::vector>();
     }
 
     std::vector<RE::BSFixedString> GetByTagsImpl(VM* a_vm, StackID a_stackID, RE::TESQuest* a_qst, int32_t a_actorcount, std::vector<std::string_view> a_tags)
@@ -108,7 +103,7 @@ namespace Papyrus::AnimationSlots
         std::ranges::sort(ret, [](const auto* a, const auto* b) {
             return a->GetName() < b->GetName();
         });
-        return ret | std::views::transform([](const auto* it) { return it->GetId2(); }) | std::ranges::to<std::vector>();
+        return ret | std::views::transform([](const auto* it) { return it->GetId(); }) | std::ranges::to<std::vector>();
     }
 
 }  // namespace Papyrus::AnimationSlots
