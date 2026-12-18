@@ -5,7 +5,12 @@ Blacklist:
   - ESP: BDHoodieFemale.esp
     ID: 0x90C
   - ESP: SOS - Pubic Hair for Females Addon.esp
-    ID: 3427
+    ID:  
+      - 3427
+      - 0x4AB
+      - 0x4F2
+      - 0x539
+      - 0xB2F      
   - ESP: SOS - BakaFire Addon.esp
     ID: 3427
   - ESP: SOS - BakaV Addon.esp

@@ -1,4 +1,5 @@
 #include "Thread.h"
+#include "VRAnimObjects.h"
 
 #include "GameForms.h"
 #include "Registry/Util/Scale.h"
@@ -8,9 +9,18 @@
 #include "Util/World.h"
 
 #include <bit>
+#include <tuple>
 
 namespace Thread
 {
+    namespace
+    {
+        uint32_t SceneGraphIndex(const RE::Actor* a_actor, uint32_t a_activeGraph)
+        {
+            return REL::Module::IsVR() && a_actor->IsPlayerRef() ? 0u : a_activeGraph;
+        }
+    }
+
     namespace
     {
         enum ActorStatus : int32_t
@@ -238,6 +248,7 @@ namespace Thread
                 instance->playerSheathePreviousState = RE::WEAPON_STATE::kSheathed;
                 instance->playerSheatheActionSubmitted = false;
                 if (instance->GetPosition(RE::PlayerCharacter::GetSingleton())) {
+                    VRAnimObjects::Clear(RE::PlayerCharacter::GetSingleton());
                     Hooks::SetWeaponDrawBlocked(false);
                 }
                 break;
@@ -408,10 +419,10 @@ namespace Thread
     bool Instance::StartFixedLengthTimer()
     {
         fixedLengthTimer.state = FixedLengthTimer::State::Stopped;
-        if (!activeStage || activeStage->fixedlength == 0.0f) {
+        if (!activeStage || activeStage->GetFixedDuration() == 0.0f) {
             return false;
         }
-        const auto duration = activeStage->fixedlength / 1000.0f;
+        const auto duration = activeStage->GetFixedDuration() / 1000.0f;
         fixedLengthTimer.duration = duration;
         fixedLengthTimer.remaining = duration;
         fixedLengthTimer.state = FixedLengthTimer::State::Running;
@@ -494,11 +505,12 @@ namespace Thread
 
         auto& runtime = graphManager->GetRuntimeData();
         RE::BSSpinLockGuard lock{ runtime.updateLock };
-        if (runtime.activeGraph >= graphManager->graphs.size()) {
+        const auto graphIndex = SceneGraphIndex(a_actor, runtime.activeGraph);
+        if (graphIndex >= graphManager->graphs.size()) {
             return false;
         }
 
-        const auto animationGraph = graphManager->graphs[runtime.activeGraph].get();
+        const auto animationGraph = graphManager->graphs[graphIndex].get();
         if (!animationGraph || !animationGraph->behaviorGraph || !animationGraph->behaviorGraph->isActive) {
             return false;
         }
@@ -558,6 +570,7 @@ namespace Thread
                 pending.actor->InterruptCast(false);
                 pending.actor->StopInteractingQuick(true);
                 pending.actor->NotifyAnimationGraph("IdleFurnitureExit");
+                VRAnimObjects::Clear(pending.actor);
                 pending.actor->NotifyAnimationGraph("AnimObjectUnequip");
                 pending.actor->NotifyAnimationGraph("IdleStop");
                 pending.actor->NotifyAnimationGraph("IdleForceDefaultState");
@@ -617,9 +630,9 @@ namespace Thread
             }
             const bool firstDispatch = pending.dispatchAttempts == 0;
             if (firstDispatch) {
-                const auto& positionInfo = activeScene->GetNthPosition(pending.position);
+                const auto& actorData = activeScene->GetNthPosition(pending.position).get();
                 Collision::CollisionHandler::AddActor(pending.actor->GetFormID());
-                Registry::Scale::GetSingleton()->SetScale(pending.actor, positionInfo->data.GetRace(), positionInfo->data.GetScale());
+                Registry::Scale::GetSingleton()->SetScale(pending.actor, actorData.GetRace(), actorData.GetScale());
             }
             ReassertPlacement(pending.position, firstDispatch);
             pending.dispatchAttempts++;
@@ -627,6 +640,7 @@ namespace Thread
                 pending.retryDelay = 0.1f;
                 continue;
             }
+            VRAnimObjects::Apply(pending.actor, pending.event.c_str(), activeStage->GetPositions()[pending.position].GetOffset().ApplyReturn(baseCoordinates));
             pending.previousClips = std::move(activeClips[i]);
             pending.transitionAcknowledged = true;
             const auto readinessElapsed = pending.elapsed;
@@ -644,11 +658,12 @@ namespace Thread
 
         auto& runtime = graphManager->GetRuntimeData();
         RE::BSSpinLockGuard lock{ runtime.updateLock };
-        if (runtime.activeGraph >= graphManager->graphs.size()) {
+        const auto graphIndex = SceneGraphIndex(a_pending.actor, runtime.activeGraph);
+        if (graphIndex >= graphManager->graphs.size()) {
             return false;
         }
 
-        const auto animationGraph = graphManager->graphs[runtime.activeGraph].get();
+        const auto animationGraph = graphManager->graphs[graphIndex].get();
         if (!animationGraph || !animationGraph->behaviorGraph || !animationGraph->behaviorGraph->activeNodes) {
             return false;
         }
@@ -704,10 +719,11 @@ namespace Thread
                 continue;
             }
             const auto& runtime = graphManager->GetRuntimeData();
-            if (runtime.activeGraph >= graphManager->graphs.size()) {
+            const auto graphIndex = SceneGraphIndex(pending.actor, runtime.activeGraph);
+            if (graphIndex >= graphManager->graphs.size()) {
                 continue;
             }
-            const auto animationGraph = graphManager->graphs[runtime.activeGraph].get();
+            const auto animationGraph = graphManager->graphs[graphIndex].get();
             if (!animationGraph || !animationGraph->behaviorGraph || !animationGraph->behaviorGraph->activeNodes) {
                 continue;
             }
@@ -859,6 +875,8 @@ namespace Thread
         }
 
         if (synchronizationFailed) {
+            if (GetPosition(RE::PlayerCharacter::GetSingleton()))
+                VRAnimObjects::Clear(RE::PlayerCharacter::GetSingleton());
             ReleaseAnimations();
             pendingAnimations.clear();
             const auto scriptObject = Script::GetScriptObject(linkedQst, "sslThreadModel");
@@ -890,7 +908,7 @@ namespace Thread
             return;
         }
         animationPlaybackSpeed = playbackSpeed;
-        std::vector<std::pair<RE::BSAnimationGraphManagerPtr, std::unique_ptr<RE::BSSpinLockGuard>>> lockedGraphs;
+        std::vector<std::tuple<const RE::Actor*, RE::BSAnimationGraphManagerPtr, std::unique_ptr<RE::BSSpinLockGuard>>> lockedGraphs;
 
         for (auto& position : positions) {
             const auto* actor = position.data.GetActor();
@@ -905,13 +923,15 @@ namespace Thread
 
             auto& runtime = graphMgr->GetRuntimeData();
             lockedGraphs.emplace_back(
-                graphMgr,
+                actor, graphMgr,
                 std::make_unique<RE::BSSpinLockGuard>(runtime.updateLock));
         }
 
-        for (auto& [graphMgr, lock] : lockedGraphs) {
+        for (auto& [actor, graphMgr, lock] : lockedGraphs) {
             auto& runtime = graphMgr->GetRuntimeData();
-            auto activeGraph = runtime.activeGraph;
+            const auto activeGraph = SceneGraphIndex(actor, runtime.activeGraph);
+            if (activeGraph >= graphMgr->graphs.size())
+                continue;
 
             RE::BShkbAnimationGraph* animationGraph = graphMgr->graphs[activeGraph].get();
             if (!animationGraph || !animationGraph->behaviorGraph) {
