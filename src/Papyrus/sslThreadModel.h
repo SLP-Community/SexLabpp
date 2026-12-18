@@ -96,6 +96,7 @@ namespace Papyrus::ThreadModel
     void InitSceneHUDImpl(QUESTARGS);
     void DestroySceneHUDImpl(QUESTARGS);
     void SetFocusSceneHUDImpl(QUESTARGS, bool a_focused);
+    bool OpenSceneSelectorVRImpl(QUESTARGS);
 
     void UpdateMenuTimerDisplay(QUESTARGS, float a_duration, float a_time);
     void OnStageChangedUpdateHUD(QUESTARGS);
@@ -155,6 +156,7 @@ namespace Papyrus::ThreadModel
         REGISTERFUNC(InitSceneHUDImpl, "sslThreadModel", true);
         REGISTERFUNC(DestroySceneHUDImpl, "sslThreadModel", true);
         REGISTERFUNC(SetFocusSceneHUDImpl, "sslThreadModel", true);
+        REGISTERFUNC(OpenSceneSelectorVRImpl, "sslThreadModel", false);
 
         REGISTERFUNC(UpdateMenuTimerDisplay, "sslThreadModel", true);
         REGISTERFUNC(OnStageChangedUpdateHUD, "sslThreadModel", true);
