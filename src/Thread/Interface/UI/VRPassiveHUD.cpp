@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <climits>
 #include <cmath>
+#include <string_view>
 #include <d3d11_1.h>
 #include <d3dcompiler.h>
 #include <wrl/client.h>
@@ -77,6 +78,39 @@ namespace Thread::Interface::UI::VRPassiveHUD
 
         Helper::Interface* helper{};
         std::uint32_t client{};
+        enum class RenderFailure : std::uint8_t
+        {
+            None,
+            MissingHelper,
+            ClientRegistration,
+            MissingPanel,
+            D3DInitialization,
+            ImGuiContext,
+            Draw,
+        };
+        RenderFailure lastRenderFailure{ RenderFailure::None };
+        std::string_view lastD3DInitFailureStage{};
+        HRESULT lastD3DInitFailureResult{ S_OK };
+
+        void ReportRenderFailure(RenderFailure a_failure, const char* a_message)
+        {
+            if (lastRenderFailure != a_failure) {
+                logger::warn("[SLP_VR_HUD] Passive renderer unavailable: {}", a_message);
+                lastRenderFailure = a_failure;
+            }
+        }
+
+        bool ReportD3DInitFailure(std::string_view a_stage, HRESULT a_result)
+        {
+            if (lastD3DInitFailureStage == a_stage && lastD3DInitFailureResult == a_result)
+                return false;
+            logger::error("[SLP_VR_HUD] D3D11 initialization failed at {}: HRESULT=0x{:08X}",
+                a_stage, static_cast<std::uint32_t>(a_result));
+            lastD3DInitFailureStage = a_stage;
+            lastD3DInitFailureResult = a_result;
+            return true;
+        }
+
         void OnHelperFrame(const Helper::Frame*, void*) {}
         ImGuiMCP::ImGuiContext* context{};
         ComPtr<ID3D11Device> device;
@@ -170,33 +204,67 @@ namespace Thread::Interface::UI::VRPassiveHUD
         {
             if (hudState)
                 return true;
+            if (!target) {
+                ReportD3DInitFailure("RenderTarget", E_POINTER);
+                return false;
+            }
             target->GetDevice(device.ReleaseAndGetAddressOf());
+            if (!device) {
+                ReportD3DInitFailure("GetDevice", E_FAIL);
+                return false;
+            }
             ComPtr<ID3D11Device1> modern;
             ComPtr<ID3D11DeviceContext> base;
             device->GetImmediateContext(&base);
-            if (FAILED(device.As(&modern)) || FAILED(base.As(&immediate)))
+            HRESULT result = device.As(&modern);
+            if (FAILED(result)) {
+                ReportD3DInitFailure("QueryID3D11Device1", result);
                 return false;
+            }
+            result = base.As(&immediate);
+            if (FAILED(result)) {
+                ReportD3DInitFailure("QueryID3D11DeviceContext1", result);
+                return false;
+            }
             D3D_FEATURE_LEVEL selected{};
             const D3D_FEATURE_LEVEL levels[]{ D3D_FEATURE_LEVEL_11_0 };
-            if (FAILED(modern->CreateDeviceContextState(0, levels, 1, D3D11_SDK_VERSION,
-                    __uuidof(ID3D11Device), &selected, hudState.ReleaseAndGetAddressOf())))
+            const UINT contextFlags = (device->GetCreationFlags() & D3D11_CREATE_DEVICE_SINGLETHREADED)
+                ? D3D11_1_CREATE_DEVICE_CONTEXT_STATE_SINGLETHREADED
+                : 0;
+            result = modern->CreateDeviceContextState(contextFlags, levels, 1, D3D11_SDK_VERSION,
+                __uuidof(ID3D11Device), &selected, hudState.ReleaseAndGetAddressOf());
+            if (FAILED(result)) {
+                ReportD3DInitFailure("CreateDeviceContextState", result);
                 return false;
+            }
 
             constexpr char shader[] = R"(
-                cbuffer Projection : register(b0) { float4x4 matrix; };
+                cbuffer Projection : register(b0) { float4x4 projectionMatrix; };
                 struct Vertex { float2 pos : POSITION; float2 uv : TEXCOORD0; float4 col : COLOR0; };
                 struct Pixel { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 col : COLOR0; };
-                Pixel VS(Vertex v) { Pixel p; p.pos=mul(matrix,float4(v.pos,0,1)); p.uv=v.uv; p.col=v.col; return p; }
+                Pixel VS(Vertex v) { Pixel p; p.pos=mul(projectionMatrix,float4(v.pos,0,1)); p.uv=v.uv; p.col=v.col; return p; }
                 Texture2D texture0 : register(t0); SamplerState sampler0 : register(s0);
                 float4 PS(Pixel p) : SV_Target { return p.col*texture0.Sample(sampler0,p.uv); }
             )";
             ComPtr<ID3DBlob> vs, ps, errors;
             auto compile = [&](const char* entry, const char* profile, ID3DBlob** output) {
-                return D3DCompile(shader, sizeof(shader), nullptr, nullptr, nullptr, entry,
+                return D3DCompile(shader, sizeof(shader) - 1, nullptr, nullptr, nullptr, entry,
                     profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, output, errors.ReleaseAndGetAddressOf());
             };
-            if (FAILED(compile("VS", "vs_4_0", &vs)) || FAILED(compile("PS", "ps_4_0", &ps)))
+            result = compile("VS", "vs_4_0", &vs);
+            if (FAILED(result)) {
+                if (ReportD3DInitFailure("CompileVertexShader", result) && errors && errors->GetBufferPointer())
+                    logger::error("[SLP_VR_HUD] Vertex shader compiler output: {}",
+                        static_cast<const char*>(errors->GetBufferPointer()));
                 return false;
+            }
+            result = compile("PS", "ps_4_0", &ps);
+            if (FAILED(result)) {
+                if (ReportD3DInitFailure("CompilePixelShader", result) && errors && errors->GetBufferPointer())
+                    logger::error("[SLP_VR_HUD] Pixel shader compiler output: {}",
+                        static_cast<const char*>(errors->GetBufferPointer()));
+                return false;
+            }
             const D3D11_INPUT_ELEMENT_DESC elements[]{
                 { "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
                 { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 8, D3D11_INPUT_PER_VERTEX_DATA, 0 },
@@ -216,14 +284,23 @@ namespace Thread::Interface::UI::VRPassiveHUD
             sampling.AddressU = sampling.AddressV = sampling.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
             sampling.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
             sampling.MaxLOD = D3D11_FLOAT32_MAX;
-            return SUCCEEDED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &vertexShader)) &&
-                SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &pixelShader)) &&
-                SUCCEEDED(device->CreateInputLayout(elements, 3, vs->GetBufferPointer(), vs->GetBufferSize(), &layout)) &&
-                SUCCEEDED(device->CreateBuffer(&buffer, nullptr, &projection)) &&
-                SUCCEEDED(device->CreateBlendState(&blending, &blend)) &&
-                SUCCEEDED(device->CreateRasterizerState(&raster, &rasterizer)) &&
-                SUCCEEDED(device->CreateDepthStencilState(&z, &depth)) &&
-                SUCCEEDED(device->CreateSamplerState(&sampling, &sampler));
+            const auto create = [&](HRESULT a_result, std::string_view a_stage) {
+                if (FAILED(a_result))
+                    ReportD3DInitFailure(a_stage, a_result);
+                return SUCCEEDED(a_result);
+            };
+            if (!create(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &vertexShader), "CreateVertexShader") ||
+                !create(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &pixelShader), "CreatePixelShader") ||
+                !create(device->CreateInputLayout(elements, 3, vs->GetBufferPointer(), vs->GetBufferSize(), &layout), "CreateInputLayout") ||
+                !create(device->CreateBuffer(&buffer, nullptr, &projection), "CreateProjectionBuffer") ||
+                !create(device->CreateBlendState(&blending, &blend), "CreateBlendState") ||
+                !create(device->CreateRasterizerState(&raster, &rasterizer), "CreateRasterizerState") ||
+                !create(device->CreateDepthStencilState(&z, &depth), "CreateDepthStencilState") ||
+                !create(device->CreateSamplerState(&sampling, &sampler), "CreateSamplerState"))
+                return false;
+            lastD3DInitFailureStage = {};
+            lastD3DInitFailureResult = S_OK;
+            return true;
         }
 
         bool GrowBuffer(int required)
@@ -322,30 +399,49 @@ namespace Thread::Interface::UI::VRPassiveHUD
             return false;
         if (!helper)
             helper = Helper::GetImGuiVRHelperInterface001();
-        if (!helper)
+        if (!helper) {
+            ReportRenderFailure(RenderFailure::MissingHelper, "ImGuiVRHelper API is unavailable");
             return false;
+        }
         if (!client) {
             client = helper->RegisterClient("SexLab PPlus Passive HUD", "minimal-hud", OnHelperFrame, nullptr, Helper::kClientFlag_HUDMode);
-            if (!client)
+            if (!client) {
+                ReportRenderFailure(RenderFailure::ClientRegistration, "ImGuiVRHelper client registration failed");
                 return false;
+            }
             logger::info("[SLP_VR_HUD] registered passive HUD; Framework DLL unchanged; modal focus never requested");
         }
-        RegisterPanelInputHook(ImGuiMCP::GetCurrentContext());
+        auto* host = ImGuiMCP::GetCurrentContext();
+        if (host)
+            RegisterPanelInputHook(host);
         Helper::PanelHandle panel{};
-        if (!helper->GetPanel(client, &panel) || !panel.rtv || !panel.width || !panel.height)
+        if (!helper->GetPanel(client, &panel) || !panel.rtv || !panel.width || !panel.height) {
+            ReportRenderFailure(RenderFailure::MissingPanel, "ImGuiVRHelper did not provide a valid render panel");
             return false;
+        }
         if (!Initialize(panel.rtv)) {
             hudState.Reset();
+            ReportRenderFailure(RenderFailure::D3DInitialization, "D3D11 panel initialization failed");
             return false;
         }
         const float clear[4]{};
         immediate->ClearRenderTargetView(panel.rtv, clear);
-        if (!visible)
+        if (!visible) {
+            lastRenderFailure = RenderFailure::None;
             return true;
-        auto* host = ImGuiMCP::GetCurrentContext();
+        }
+        if (!host) {
+            ReportRenderFailure(RenderFailure::ImGuiContext, "SKSEMenuFramework has no active ImGui context");
+            return false;
+        }
         auto* hostIO = ImGuiMCP::GetIO();
+        if (!hostIO || !hostIO->Fonts) {
+            ReportRenderFailure(RenderFailure::ImGuiContext, "SKSEMenuFramework ImGui fonts are unavailable");
+            return false;
+        }
         if (!context && !(context = ImGuiMCP::CreateContext(hostIO->Fonts))) {
             ImGuiMCP::SetCurrentContext(host);
+            ReportRenderFailure(RenderFailure::ImGuiContext, "ImGui context creation failed");
             return false;
         }
         ImGuiMCP::SetCurrentContext(context);
@@ -362,6 +458,10 @@ namespace Thread::Interface::UI::VRPassiveHUD
         const bool result = Draw(panel, ImGuiMCP::GetDrawData());
         ImGuiMCP::SetCurrentContext(host);
         hostIO->Fonts->Locked = true;
+        if (result)
+            lastRenderFailure = RenderFailure::None;
+        else
+            ReportRenderFailure(RenderFailure::Draw, "D3D11 panel draw failed");
         return result;
     }
 }
