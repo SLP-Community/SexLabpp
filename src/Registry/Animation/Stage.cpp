@@ -1,5 +1,6 @@
 ﻿#include "Stage.h"
 
+#include <queue>
 #include <unordered_set>
 
 #include "Registry/Animation/Legacy/Animation.h"

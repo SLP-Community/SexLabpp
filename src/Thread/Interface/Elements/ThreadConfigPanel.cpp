@@ -52,7 +52,7 @@ namespace Thread::Interface
         if (pool.empty())
             return;
         Script::DispatchMethodCall(a_hud.GetThreadScript(), "ResetScene",
-            a_hud.GetCallback(), Random::draw(pool)->GetId());
+            a_hud.GetCallback(), RE::BSFixedString{ Random::draw(pool)->GetId() });
     }
 
     void ThreadConfigPanel::OnMoveScene(SceneHUD& a_hud)

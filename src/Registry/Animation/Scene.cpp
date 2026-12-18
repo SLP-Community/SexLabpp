@@ -199,8 +199,6 @@ namespace Registry::Animation
         {
             Assignment assignment{};
             int32_t score{ 0 };
-
-            bool operator<(const ScoredAssignment& other) const { return score > other.score; }
         };
 
         std::vector<ScoredAssignment> assignments{};
@@ -226,7 +224,7 @@ namespace Registry::Animation
         if (assignments.empty()) {
             return {};
         }
-        std::ranges::sort(assignments);
+        std::ranges::sort(assignments, std::ranges::greater{}, &ScoredAssignment::score);
 
 #ifdef DEBUG
         logger::info("Scene: {} | Found {} assignments", id, assignments.size());
