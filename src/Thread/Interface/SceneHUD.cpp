@@ -7,7 +7,6 @@
 #include "Elements/SceneSelectPanel.h"
 #include "Elements/ThreadConfigPanel.h"
 #include "Elements/DebugNodeDraw.h"
-#include "UI/VRPassiveHUD.h"
 
 namespace Thread::Interface
 {
@@ -44,13 +43,6 @@ namespace Thread::Interface
             return false;
         }
 
-        if (REL::Module::IsVR()) {
-            if (!GetMenuFrameworkFunction<SKSEMenuFramework::Model::RegisterHudElementFuction>("RegisterHudElement")) {
-                logger::error("[SLP_VR_HUD] Framework HUD callback API unavailable");
-                return false;
-            }
-            _passiveHUD = std::make_unique<SKSEMenuFramework::Model::HudElement>(PassiveHUDCallback);
-        }
         _registered = true;
         logger::info("SceneHUD::Register >> UI window registered");
         return true;
@@ -96,8 +88,7 @@ namespace Thread::Interface
         _elements = std::make_unique<Elements>();
         _elements->enjoymentBarsOverlay.Init(*instance);
         _window.SetBlocksInput(false);
-        if (!REL::Module::IsVR())
-            _window.Open();
+        _window.Open();
         logger::info("SceneHUD::Init >> scene UI active");
     }
 
@@ -120,7 +111,7 @@ namespace Thread::Interface
         GetSingleton().Render();
     }
 
-    void SceneHUD::Render(bool a_passive)
+    void SceneHUD::Render()
     {
         if (!_elements || !ShouldRender())
             return;
@@ -128,21 +119,19 @@ namespace Thread::Interface
         if (!instance)
             return;
 
-        if (!REL::Module::IsVR() || a_passive || _focused) {
-            if (instance->GetThreadProperty<bool>("ElementUI_AnimSpeed"))
-                _elements->animSpeedOverlay.Render(*this);
+        if (instance->GetThreadProperty<bool>("ElementUI_AnimSpeed"))
+            _elements->animSpeedOverlay.Render(*this);
 
-            if (instance->GetThreadProperty<bool>("ElementUI_EnjBars") &&
-                instance->GetThreadProperty<bool>("VarUI_SeparateOrgasm") &&
-                instance->GetThreadProperty<bool>("VarUI_HasPlayer")) {
-                _elements->enjoymentBarsOverlay.Render(*this);
-            }
-
-            if (instance->GetThreadProperty<bool>("ElementUI_DebugNodeDraw"))
-                _elements->debugNodeDraw.Render(*this);
+        if (instance->GetThreadProperty<bool>("ElementUI_EnjBars") &&
+            instance->GetThreadProperty<bool>("VarUI_SeparateOrgasm") &&
+            instance->GetThreadProperty<bool>("VarUI_HasPlayer")) {
+            _elements->enjoymentBarsOverlay.Render(*this);
         }
 
-        if (a_passive || !_focused)
+        if (instance->GetThreadProperty<bool>("ElementUI_DebugNodeDraw"))
+            _elements->debugNodeDraw.Render(*this);
+
+        if (!_focused)
             return;
 
         ImGuiMCP::PushStyleVar(ImGuiMCP::ImGuiStyleVar_WindowRounding, _scale.Px(UI::Theme::Geometry.roundingPanel));
@@ -174,12 +163,6 @@ namespace Thread::Interface
         ImGuiMCP::PopStyleVar(2);
     }
 
-    void __stdcall SceneHUD::PassiveHUDCallback()
-    {
-        auto& hud = GetSingleton();
-        UI::VRPassiveHUD::Render(+[] { GetSingleton().Render(true); }, hud.ShouldRender() && hud._elements != nullptr && !hud._focused);
-    }
-
     void SceneHUD::SetFocus(bool a_focused)
     {
         if (a_focused && (!_elements || !IsActive()))
@@ -189,8 +172,6 @@ namespace Thread::Interface
 
         _focused = a_focused;
         _window.SetBlocksInput(a_focused);
-        if (REL::Module::IsVR())
-            _window.SetOpen(a_focused);
         if (!a_focused)
             CloseAllPanels();
     }

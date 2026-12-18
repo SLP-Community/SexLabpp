@@ -177,7 +177,6 @@ target(PROJECT_NAME)
     -- Source files
     set_pcxxheader("src/PCH.h")
     add_files("src/**.cpp")
-    add_syslinks("d3d11", "d3dcompiler")
     add_headerfiles("src/**.h")
     add_includedirs("src")
 
