@@ -110,7 +110,7 @@ namespace Registry
                             }
                             return Combinatorics::CResult::Next;
                         });
-                        sceneMap[scene->GetId2()] = scene.get();
+                        sceneMap[scene->GetId()] = scene.get();
                     }
                     logger::info("InitializeScenes: Finished parsing file {}", filename);
                     const std::unique_lock lock{ _mScenes };
@@ -140,7 +140,7 @@ namespace Registry
             try {
                 const auto root = YAML::LoadFile(file.path().string());
                 for (auto&& [key, scene] : sceneMap) {
-                    const auto node = root[scene->GetId().data()];
+                    const auto node = root[scene->GetId().c_str()];
                     if (!node.IsDefined())
                         continue;
                     scene->Load(node);
@@ -497,7 +497,7 @@ namespace Registry
             threads.emplace_back([&]() {
                 YAML::Node data{};
                 for (auto&& scene : p->GetScenes()) {
-                    auto node = data[scene->GetId().data()];
+                    auto node = data[scene->GetId().c_str()];
                     scene->Save(node);
                 }
                 const auto filepath = std::format("{}\\{}_{}.yaml", SCENE_USER_CONFIG, p->GetName().data(), p->GetHash());

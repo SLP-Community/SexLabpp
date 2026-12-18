@@ -80,7 +80,7 @@ namespace Thread::Interface
         for (const auto* next : adjacent) {
             std::string navText = !next->GetNavigationText().empty() ?
                                       ResolveNavTextPlaceholders(next->GetNavigationText(), inst->GetActors()) :
-                                      std::string{ next->GetId() };
+                                      std::string{ next->GetId().c_str() };
             std::string prefix = std::to_string(choiceIdx++) + ".  ";
             _choices.push_back({ next, std::move(prefix), std::move(navText) });
         }
@@ -540,7 +540,7 @@ namespace Thread::Interface
         const float nameFontSize = scale.TextPx(UI::Theme::FontSize.sectionHeader);
         const float namePadH = scale.Px(8.0f);
         const float namePadSide = scale.Px(12.0f);
-        const char* sceneName = _graphScene ? _graphScene->GetName().data() : "Scene Graph";
+        const char* sceneName = _graphScene ? _graphScene->GetName().c_str() : "Scene Graph";
 
         SetWindowFontSize(nameFontSize);
         const float nameAvailW = viewW * 0.50f - namePadSide * 2.0f;
@@ -674,7 +674,7 @@ namespace Thread::Interface
                 graphClickedIndex = i;
 
             const bool isCurrent = i == _graphCurrentIndex;
-            const auto isSinkNode = _graphScene && node.stage && node.stage->GetOutgoingEdges().empty();
+            const auto isSinkNode = _graphScene && node.stage && !node.stage->HasOutgoingEdges();
             const auto fill = isCurrent  ? UI::Theme::Color.accent :
                               hovered    ? UI::Theme::Color.borderHovered :
                               isSinkNode ? UI::Theme::Color.textMuted :
@@ -687,7 +687,7 @@ namespace Thread::Interface
             if (showLabel) {
                 std::string label = !node.stage->GetNavigationText().empty() ?
                                         ResolveNavTextPlaceholders(node.stage->GetNavigationText(), inst->GetActors()) :
-                                        std::string{ node.stage->GetId() };
+                                        std::string{ node.stage->GetId().c_str() };
                 SetWindowFontSize(scale.TextPx(UI::Theme::FontSize.metadata) * 0.88f);
                 const ImGuiMCP::ImVec2 labelSz = ImGuiMCP::CalcTextSize(label.c_str());
                 DrawTextShadowed(dl, ImGuiMCP::ImVec2{ p.x - labelSz.x * 0.5f, p.y + radius + scale.Px(2.0f) },
@@ -706,7 +706,7 @@ namespace Thread::Interface
             const auto* clickedStage = _graphNodes[graphClickedIndex].stage;
             if (_graphScene && clickedStage) {
                 Script::DispatchMethodCall(script, "ToggleVisibilitySceneGraph", Script::CallbackPtr{}, -1);
-                Script::DispatchMethodCall(script, "SkipTo", Script::CallbackPtr{}, std::string{ clickedStage->GetId() });
+                Script::DispatchMethodCall(script, "SkipTo", Script::CallbackPtr{}, std::string{ clickedStage->GetId().c_str() });
                 return;
             }
         }

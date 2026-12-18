@@ -59,14 +59,14 @@ namespace Papyrus::SexLabRegistry
     std::vector<RE::BSFixedString> GetStageTags(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage);
     bool HasStageTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stageid, RE::BSFixedString a_tag);
     bool HasStageTagA(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stageid, std::vector<std::string_view> a_tags);
-    bool AddStageTag(STATICARGS, RE::BSFixedString a_stageid, RE::BSFixedString a_stage, RE::BSFixedString a_tag);
-    bool RemoveStageTag(STATICARGS, RE::BSFixedString a_stageid, RE::BSFixedString a_stage, RE::BSFixedString a_tag);
+    bool AddStageTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, RE::BSFixedString a_tag);
+    bool RemoveStageTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, RE::BSFixedString a_tag);
 
     std::vector<RE::BSFixedString> GetPositionTags(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n);
     bool HasPositionTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag);
     bool HasPositionTagA(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, std::vector<std::string_view> a_tags);
-    bool AddPositionTag(STATICARGS, RE::BSFixedString a_stageid, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag);
-    bool RemovePositionTag(STATICARGS, RE::BSFixedString a_stageid, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag);
+    bool AddPositionTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag);
+    bool RemovePositionTag(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n, RE::BSFixedString a_tag);
 
     RE::BSFixedString GetAnimationEvent(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage, int n);
     std::vector<RE::BSFixedString> GetAnimationEventA(STATICARGS, RE::BSFixedString a_id, RE::BSFixedString a_stage);

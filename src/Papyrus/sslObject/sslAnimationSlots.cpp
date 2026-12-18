@@ -6,12 +6,7 @@ namespace Papyrus::AnimationSlots
 {
     inline std::vector<RE::BSFixedString> ScenesToString(const std::vector<const Registry::Animation::Scene*>& a_scenes)
     {
-        std::vector<RE::BSFixedString> ret{};
-        ret.reserve(a_scenes.size());
-        for (auto&& scene : a_scenes) {
-            ret.push_back(scene->GetId2());
-        }
-        return ret;
+        return a_scenes | std::views::transform([](const auto* scene) { return scene->GetId(); }) | std::ranges::to<std::vector>();
     }
 
     std::vector<RE::BSFixedString> GetByTagsImpl(VM* a_vm, StackID a_stackID, RE::TESQuest* a_qst, int32_t a_actorcount, std::vector<std::string_view> a_tags)
@@ -89,7 +84,6 @@ namespace Papyrus::AnimationSlots
             ret.reserve(a_returnsize);
         auto tags = Registry::TagDetails{ a_tags };
         const auto lib = Registry::Library::GetSingleton();
-        RE::BSFixedString hash = "";
         lib->ForEachPackage([&](const Registry::Animation::AnimPack* package) {
             if (!a_package.empty() && package->GetName() != a_package)
                 return false;
@@ -101,17 +95,15 @@ namespace Papyrus::AnimationSlots
                 if (!scene->IsCompatibleTags(tags))
                     continue;
                 ret.push_back(scene.get());
-                return a_returnsize > 0 && ret.size() == a_returnsize;
+                if (a_returnsize > 0 && ret.size() == a_returnsize)
+                    return true;
             }
             return false;
         });
-        std::sort(ret.begin(), ret.end(), [](const Registry::Animation::Scene*& a, const auto& b) {
+        std::ranges::sort(ret, [](const auto* a, const auto* b) {
             return a->GetName() < b->GetName();
         });
-        std::vector<RE::BSFixedString> ids{};
-        ids.reserve(ret.size());
-        std::ranges::transform(ret, std::back_inserter(ids), [](const auto& it) { return it->GetId2(); });
-        return ids;
+        return ret | std::views::transform([](const auto* it) { return it->GetId(); }) | std::ranges::to<std::vector>();
     }
 
 }  // namespace Papyrus::AnimationSlots

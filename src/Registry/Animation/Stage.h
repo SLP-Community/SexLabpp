@@ -22,17 +22,17 @@ namespace Registry::Animation
         void Save(YAML::Node& a_node) const;
         void Load(const YAML::Node& a_node);
 
-        _NODISCARD std::string_view GetId() const { return id; }
-        _NODISCARD RE::BSFixedString GetId2() const { return id.c_str(); }
+        _NODISCARD const RE::BSFixedString& GetId() const { return id; }
 
         _NODISCARD RE::BSFixedString GetAnimationEvent(size_t n) const;
         _NODISCARD std::vector<RE::BSFixedString> GetAnimationEvents() const;
-        _NODISCARD std::vector<Position>& GetPositions() { return positions; }
-        _NODISCARD const std::vector<Position>& GetPositions() const { return positions; }
-        _NODISCARD const std::vector<Stage*> GetOutgoingEdges() const;
+        _NODISCARD auto&& GetPositions(this auto&& self) { return self.positions; }
+        _NODISCARD std::vector<Stage*> GetOutgoingEdges();
+        _NODISCARD std::vector<const Stage*> GetOutgoingEdges() const;
+        _NODISCARD bool HasOutgoingEdges() const;
+        _NODISCARD size_t GetNumOutgoingEdges() const;
 
-        _NODISCARD TagData& GetTags() { return tags; }
-        _NODISCARD const TagData& GetTags() const { return tags; }
+        _NODISCARD auto&& GetTags(this auto&& self) { return self.tags; }
         _NODISCARD float GetFixedDuration() const { return fixedDuration; }
         _NODISCARD std::string_view GetNavigationText() const { return navigationText; }
 
@@ -42,7 +42,7 @@ namespace Registry::Animation
         void AddOutgoingEdge(const std::shared_ptr<Stage>& a_stage) { outgoingEdges.push_back(a_stage); }
 
       private:
-        std::string id{ "" };
+        RE::BSFixedString id{};
         std::string_view eventHash{ "" };
         std::vector<Position> positions{};
         std::vector<std::weak_ptr<Stage>> outgoingEdges{};

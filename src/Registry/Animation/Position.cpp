@@ -6,23 +6,18 @@
 
 namespace Registry::Animation
 {
-    Position::Position(std::ifstream& a_stream, uint8_t a_version) :
+    Position::Position(std::ifstream& a_stream, [[maybe_unused]] uint8_t a_version) :
       event(Decode::Read<RE::BSFixedString>(a_stream)),
       climax(Decode::Read<uint8_t>(a_stream) > 0),
       tags(),
       offset(Transform(a_stream)),
       strips(static_cast<StripParts>(Decode::Read<uint8_t>(a_stream)))
     {
-        if (a_version == 3) {
-            Decode::Read<int8_t>(a_stream);
-        }
-        if (a_version >= 4) {
-            const auto extraCustom = Decode::Read<uint64_t>(a_stream);
-            for (uint64_t i = 0; i < extraCustom; i++) {
-                RE::BSFixedString tag;
-                Decode::Read(a_stream, tag);
-                tags.AddTag(tag);
-            }
+        const auto extraCustom = Decode::Read<uint64_t>(a_stream);
+        for (uint64_t i = 0; i < extraCustom; i++) {
+            RE::BSFixedString tag;
+            Decode::Read(a_stream, tag);
+            tags.AddTag(tag);
         }
     }
 
@@ -34,7 +29,7 @@ namespace Registry::Animation
       strips(static_cast<StripParts>(a_legacyPosition.strips.underlying()))
     {}
 
-    PositionMetaData::PositionMetaData(std::ifstream& a_stream, uint8_t a_version)
+    PositionMetaData::PositionMetaData(std::ifstream& a_stream, [[maybe_unused]] uint8_t a_version)
     {
         enum Extra : uint8_t
         {
@@ -60,13 +55,6 @@ namespace Registry::Animation
             extra.all(Extra::Vampire),
             extra.all(Extra::Submissive),
             extra.all(Extra::Unconscious));
-
-        if (a_version > 1 && a_version < 4) {
-            const auto extraCustom = Decode::Read<uint64_t>(a_stream);
-            for (uint64_t i = 0; i < extraCustom; i++) {
-                Decode::Read<RE::BSFixedString>(a_stream);
-            }
-        }
     }
 
     PositionMetaData::PositionMetaData(const Legacy::PositionInfo& a_legacyPositionInfo) :
@@ -75,13 +63,19 @@ namespace Registry::Animation
 
     void Position::Save(YAML::Node& a_node) const
     {
-        if (!offset.HasChanges() && !tags.GetAnnotations().empty()) {
+        const bool hasOffset = offset.HasChanges();
+        const bool hasAnnotations = !tags.GetAnnotations().empty();
+        if (!hasOffset && !hasAnnotations) {
             return;
         }
-        auto annotationsNode = a_node["annotations"];
-        auto transformNode = a_node["transform"];
-        offset.Save(transformNode);
-        tags.Save(annotationsNode);
+        if (hasOffset) {
+            auto transformNode = a_node["transform"];
+            offset.Save(transformNode);
+        }
+        if (hasAnnotations) {
+            auto annotationsNode = a_node["annotations"];
+            tags.Save(annotationsNode);
+        }
     }
 
     void Position::Load(const YAML::Node& a_node)
@@ -112,16 +106,18 @@ namespace Registry::Animation
 
     PapyrusSex PositionMetaData::GetSexPapyrus() const
     {
-        auto sex = data.GetSex();
+        const auto sex = data.GetSex();
         REX::EnumSet<PapyrusSex> ret{ PapyrusSex::None };
         if (data.IsHuman()) {
-#define SET_SEX(s)       \
-    if (sex.all(Sex::s)) \
-        ret.set(PapyrusSex::s);
-            SET_SEX(Male);
-            SET_SEX(Female);
-            SET_SEX(Futa);
-#undef SET_SEX
+            if (sex.all(Sex::Male)) {
+                ret.set(PapyrusSex::Male);
+            }
+            if (sex.all(Sex::Female)) {
+                ret.set(PapyrusSex::Female);
+            }
+            if (sex.all(Sex::Futa)) {
+                ret.set(PapyrusSex::Futa);
+            }
         } else {
             const auto crtSex = sex.any(Sex::Female) ? PapyrusSex::CrtFemale : PapyrusSex::CrtMale;
             ret.set(crtSex);

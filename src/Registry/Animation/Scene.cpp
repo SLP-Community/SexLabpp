@@ -16,24 +16,25 @@ namespace Registry::Animation
             bool female{ false };
         };
 
-        bool LegacyMatchSex(const std::vector<SexOptions>& options, int32_t a_males, int32_t a_females, size_t index, int32_t males, int32_t females) {
+        bool LegacyMatchSex(const std::vector<SexOptions>& options, int32_t a_males, int32_t a_females, size_t index, int32_t males, int32_t females)
+        {
             if (index >= options.size()) {
-                const auto maleMatch = a_males == -1 || males == a_males;
-                const auto femaleMatch = a_females == -1 || females == a_females;
+                const auto maleMatch = a_males < 0 || males == a_males;
+                const auto femaleMatch = a_females < 0 || females == a_females;
                 return maleMatch && femaleMatch;
             }
 
             const auto& current = options[index];
-            if (current.male && (a_males == -1 || males + 1 <= a_males) &&
+            if (current.male && (a_males < 0 || males + 1 <= a_males) &&
                 LegacyMatchSex(options, a_males, a_females, index + 1, males + 1, females)) {
                 return true;
             }
-            if (current.female && (a_females == -1 || females + 1 <= a_females) &&
+            if (current.female && (a_females < 0 || females + 1 <= a_females) &&
                 LegacyMatchSex(options, a_males, a_females, index + 1, males, females + 1)) {
                 return true;
             }
             return false;
-        };
+        }
     }
 
     Scene::Scene(std::ifstream&, uint8_t)
@@ -41,30 +42,22 @@ namespace Registry::Animation
         throw std::runtime_error("Scene binary constructor is no longer implementable with the new shared-stage structure");
     }
 
-    Scene::Scene(const Legacy::Scene& a_legacyScene, std::string_view a_hash, std::vector<std::shared_ptr<Stage>>* a_ownedStages) :
+    Scene::Scene(const Legacy::Scene& a_legacyScene, std::string_view a_hash, std::vector<std::shared_ptr<Stage>>& a_ownedStages) :
       id(a_legacyScene.id),
       name(a_legacyScene.name),
+      positions(a_legacyScene.positions | std::views::transform([](const auto& pos) { return PositionMetaData{ pos }; }) | std::ranges::to<std::vector>()),
       tags(a_legacyScene.tags),
       isPrivate(a_legacyScene.isPrivate),
       allowBed(a_legacyScene.allowBed),
       furnitureOffset(a_legacyScene.furnitureOffset),
       furnitureTypes(a_legacyScene.furnitureTypes)
     {
-        if (a_ownedStages == nullptr) {
-            throw std::runtime_error(std::format("Missing stage ownership output for scene '{}'", id));
-        }
-
-        positions.reserve(a_legacyScene.positions.size());
-        for (auto&& legacyPosition : a_legacyScene.positions) {
-            positions.emplace_back(legacyPosition);
-        }
-
         std::unordered_map<const Legacy::Stage*, std::shared_ptr<Stage>> legacyToStage{};
         legacyToStage.reserve(a_legacyScene.stages.size());
-        for (auto&& legacyStage : a_legacyScene.stages) {
+        for (const auto& legacyStage : a_legacyScene.stages) {
             auto stage = std::make_shared<Stage>(*legacyStage, a_hash);
             legacyToStage.emplace(legacyStage.get(), stage);
-            a_ownedStages->push_back(stage);
+            a_ownedStages.push_back(std::move(stage));
         }
 
         if (a_legacyScene.startAnimation != nullptr) {
@@ -75,13 +68,13 @@ namespace Registry::Animation
             start = startIt->second;
         }
 
-        for (auto&& [fromLegacy, edgesLegacy] : a_legacyScene.graph) {
+        for (const auto& [fromLegacy, edgesLegacy] : a_legacyScene.graph) {
             const auto fromIt = legacyToStage.find(fromLegacy);
             if (fromIt == legacyToStage.end()) {
                 throw std::runtime_error(std::format("Failed to resolve graph vertex for scene '{}'", id));
             }
 
-            for (auto&& toLegacy : edgesLegacy) {
+            for (const auto* toLegacy : edgesLegacy) {
                 const auto toIt = legacyToStage.find(toLegacy);
                 if (toIt == legacyToStage.end()) {
                     throw std::runtime_error(std::format("Failed to resolve graph edge for scene '{}'", id));
@@ -94,10 +87,12 @@ namespace Registry::Animation
     void Scene::Save(YAML::Node& a_node) const
     {
         a_node["enabled"] = isEnabled;
-        auto annotationsNode = a_node["annotations"];
-        tags.Save(annotationsNode);
-        ForEachStage(start.lock().get(), [&](const Stage* stage) {
-            auto node = a_node[stage->GetId().data()];
+        if (!tags.GetAnnotations().empty()) {
+            auto annotationsNode = a_node["annotations"];
+            tags.Save(annotationsNode);
+        }
+        ForEachStage([&](const Stage* stage) {
+            auto node = a_node[stage->GetId().c_str()];
             stage->Save(node);
             return false;
         });
@@ -111,8 +106,8 @@ namespace Registry::Animation
         if (auto annotations = a_node["annotations"]; annotations.IsDefined()) {
             tags.Load(annotations);
         }
-        ForEachStage(start.lock().get(), [&](Stage* stage) {
-            if (auto node = a_node[stage->GetId().data()]; node.IsDefined()) {
+        ForEachStage([&](Stage* stage) {
+            if (auto node = a_node[stage->GetId().c_str()]; node.IsDefined()) {
                 stage->Load(node);
             }
             return false;
@@ -133,12 +128,6 @@ namespace Registry::Animation
         return std::ranges::any_of(positions, [](auto&& info) { return !info.IsHuman(); });
     }
 
-    uint32_t Scene::GetNumPositions() const
-    {
-        return static_cast<uint32_t>(positions.size());
-    }
-
-
     uint32_t Scene::GetNumSubmissives() const
     {
         return static_cast<uint32_t>(std::ranges::count_if(positions, [](auto&& info) { return info.IsSubmissive(); }));
@@ -152,16 +141,6 @@ namespace Registry::Animation
         return positions[n];
     }
 
-    bool Scene::IsEnabled() const
-    {
-        return isEnabled;
-    }
-
-    bool Scene::IsPrivate() const
-    {
-        return isPrivate;
-    }
-
     bool Scene::IsCompatibleTags(const TagData& a_tags) const
     {
         return tags.HasTags(a_tags, true);
@@ -170,11 +149,6 @@ namespace Registry::Animation
     bool Scene::IsCompatibleTags(const TagDetails& a_details) const
     {
         return a_details.MatchTags(tags);
-    }
-
-    bool Scene::RequiresFurniture() const
-    {
-        return furnitureTypes != FurnitureType::None;
     }
 
     bool Scene::IsCompatibleFurniture(const RE::TESObjectREFR* a_reference) const
@@ -232,7 +206,7 @@ namespace Registry::Animation
         std::vector<ScoredAssignment> assignments{};
         std::vector<bool> used(N, false);
         Assignment current{};
-        const std::function<void(size_t, int32_t)> helper = [&](size_t fragmentIdx, int32_t accScore) {
+        const auto helper = [&](this auto&& self, size_t fragmentIdx, int32_t accScore) -> void {
             if (fragmentIdx == N) {
                 assignments.emplace_back(current, accScore);
                 return;
@@ -243,7 +217,7 @@ namespace Registry::Animation
                 }
                 used[positionIdx] = true;
                 current.emplace_back(a_fragments[fragmentIdx], positionIdx);
-                helper(fragmentIdx + 1, accScore + score);
+                self(fragmentIdx + 1, accScore + score);
                 current.pop_back();
                 used[positionIdx] = false;
             }
@@ -252,7 +226,7 @@ namespace Registry::Animation
         if (assignments.empty()) {
             return {};
         }
-        std::sort(assignments.begin(), assignments.end());
+        std::ranges::sort(assignments);
 
 #ifdef DEBUG
         logger::info("Scene: {} | Found {} assignments", id, assignments.size());
@@ -280,46 +254,19 @@ namespace Registry::Animation
 
     size_t Scene::GetNumStages() const
     {
-        return GetAllStages().size();
+        size_t count = 0;
+        ForEachStage([&](const Stage*) {
+            ++count;
+            return false;
+        });
+        return count;
     }
 
     std::vector<const Stage*> Scene::GetAllStages() const
     {
         std::vector<const Stage*> ret{};
-        ForEachStage(start.lock().get(), [&](const Stage* stage) {
+        ForEachStage([&](const Stage* stage) {
             ret.push_back(stage);
-            return false;
-        });
-        return ret;
-    }
-
-    Stage* Scene::GetStageById(const RE::BSFixedString& a_key)
-    {
-        if (a_key.empty()) {
-            return start.lock().get();
-        }
-        Stage* ret = nullptr;
-        ForEachStage(start.lock().get(), [&](Stage* a_stage) {
-            if (a_key == a_stage->GetId().data()) {
-                ret = a_stage;
-                return true;
-            }
-            return false;
-        });
-        return ret;
-    }
-
-    const Stage* Scene::GetStageById(const RE::BSFixedString& a_key) const
-    {
-        if (a_key.empty()) {
-            return start.lock().get();
-        }
-        const Stage* ret = nullptr;
-        ForEachStage(start.lock().get(), [&](const Stage* a_stage) {
-            if (a_key == a_stage->GetId().data()) {
-                ret = a_stage;
-                return true;
-            }
             return false;
         });
         return ret;
@@ -328,8 +275,8 @@ namespace Registry::Animation
     std::vector<const Stage*> Scene::GetEndingStages() const
     {
         std::vector<const Stage*> ret{};
-        ForEachStage(start.lock().get(), [&](const Stage* stage) {
-            if (stage->GetOutgoingEdges().empty()) {
+        ForEachStage([&](const Stage* stage) {
+            if (!stage->HasOutgoingEdges()) {
                 ret.push_back(stage);
             }
             return false;
@@ -340,7 +287,7 @@ namespace Registry::Animation
     std::vector<const Stage*> Scene::GetClimaxStages() const
     {
         std::vector<const Stage*> ret{};
-        ForEachStage(start.lock().get(), [&](const Stage* stage) {
+        ForEachStage([&](const Stage* stage) {
             if (std::ranges::any_of(stage->GetPositions(), [](const auto& position) { return position.IsClimax(); })) {
                 ret.push_back(stage);
             }
@@ -352,81 +299,13 @@ namespace Registry::Animation
     std::vector<const Stage*> Scene::GetFixedLengthStages() const
     {
         std::vector<const Stage*> ret{};
-        ForEachStage(start.lock().get(), [&](const Stage* stage) {
+        ForEachStage([&](const Stage* stage) {
             if (stage->GetFixedDuration() > 0.0f) {
                 ret.push_back(stage);
             }
             return false;
         });
         return ret;
-    }
-
-    void Scene::ForEachStage(std::function<bool(const Stage*)> a_visitor) const
-    {
-        ForEachStage(start.lock().get(), a_visitor);
-    }
-
-    void Scene::ForEachStage(std::function<bool(Stage*)> a_visitor)
-    {
-        ForEachStage(start.lock().get(), a_visitor);
-    }
-
-    void Scene::ForEachStage(Stage* a_start, std::function<bool(Stage*)> a_visitor)
-    {
-        if (!a_start) {
-            return;
-        }
-
-        std::stack<Stage*> stack{};
-        std::unordered_set<const Stage*> visited{};
-
-        stack.push(a_start);
-
-        while (!stack.empty()) {
-            auto* stage = stack.top();
-            stack.pop();
-
-            if (!visited.insert(stage).second) {
-                continue;
-            }
-
-            if (a_visitor(stage)) {
-                return;
-            }
-
-            for (auto&& edge : stage->GetOutgoingEdges()) {
-                stack.push(edge);
-            }
-        }
-    }
-
-    void Scene::ForEachStage(const Stage* a_start, std::function<bool(const Stage*)> a_visitor) const
-    {
-        if (!a_start) {
-            return;
-        }
-
-        std::stack<const Stage*> stack{};
-        std::unordered_set<const Stage*> visited{};
-
-        stack.push(a_start);
-
-        while (!stack.empty()) {
-            const auto stage = stack.top();
-            stack.pop();
-
-            if (!visited.insert(stage).second) {
-                continue;
-            }
-
-            if (a_visitor(stage)) {
-                return;
-            }
-
-            for (auto&& edge : stage->GetOutgoingEdges()) {
-                stack.push(edge);
-            }
-        }
     }
 
     bool Scene::Legacy_IsCompatibleSexCount(int32_t a_males, int32_t a_females) const
@@ -474,7 +353,7 @@ namespace Registry::Animation
             });
         }
 
-        if (a_males != -1 && a_females != -1 &&
+        if (a_males >= 0 && a_females >= 0 &&
             static_cast<size_t>(a_males + a_females) != options.size()) {
             return false;
         }
