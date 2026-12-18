@@ -526,7 +526,16 @@ Function VRHandleGesture(String asEventName, String Foobar, float Presses, Form 
 	string asEvent = StringUtil.Substring(asEventName, 5)
 	; SceneHUD
 	If (asEvent == "R_Forward")
-		ToggleVisibilitySceneHUD()
+		If (_bFocusedSceneHUD)
+			ToggleFocusSceneHUD(-1)
+		Else
+			ToggleVisibilitySceneHUD(1)
+			ToggleFocusSceneHUD(1)
+			If (!OpenSceneSelectorVRImpl())
+				ToggleFocusSceneHUD(-1)
+				Debug.Notification("SexLab: scene selector is unavailable")
+			EndIf
+		EndIf
 		return
 	EndIf
 	If (asEvent == "R_Tap")

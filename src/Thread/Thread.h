@@ -50,9 +50,11 @@ namespace Thread
 
             void SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset);
             RE::TESObjectREFR* GetRef() { return alias->GetReference(); }
+            Registry::Coordinate GetCoordinates() { return playerCoordinates ? *playerCoordinates : Registry::Coordinate(GetRef()); }
 
             RE::BGSRefAlias* alias;
             Registry::FurnitureOffset offset{};
+            std::optional<Registry::Coordinate> playerCoordinates{};
             const Registry::FurnitureDetails* details{ nullptr };
         };
 
@@ -68,6 +70,11 @@ namespace Thread
         static void FinalizeCenterRefSelection(RE::TESQuest* a_linkedQst);
         static void DispatchContinueSetup(RE::TESQuest* a_linkedQst, bool a_result);
         static void UpdateAnimations(float a_delta);
+        static void RestoreActorsAfterLoad();
+        // For an actor RestoreActorsAfterLoad locked again, once: clears its saved controller flags and moves it off the
+        // scene position
+        static void ReleaseActorAfterLoad(RE::Actor* a_actor);
+        static void ClearActorsAfterLoad();
 
       public:
         bool HasInstanceNiSurface() const { return GetInstanceNiSurface() != nullptr; }

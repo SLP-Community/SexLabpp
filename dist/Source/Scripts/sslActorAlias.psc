@@ -216,7 +216,7 @@ int Property PATHING_ENABLE = 0 AutoReadOnly
 int Property PATHING_FORCE = 1 AutoReadOnly
 
 Function SetPathing(int aiPathingFlag)
-	_PathingFlag = PapyrusUtil.ClampInt(_PathingFlag, PATHING_DISABLE, PATHING_FORCE)
+	_PathingFlag = PapyrusUtil.ClampInt(aiPathingFlag, PATHING_DISABLE, PATHING_FORCE)
 EndFunction
 
 ; *-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-* ;
@@ -786,7 +786,7 @@ State Animating
 			_LoopLovenseDelay -= UPDATE_INTERVAL
 		EndIf
 		; VRIK (Comeback: Is this always needed or upon offset changes only?) (How does this interfere with POV switching?)
-		If ((_ActorRef == _PlayerRef) && (_Config.POVModeVR == _Config.VRIK_FPP_FREE))
+		If ((_ActorRef == _PlayerRef) && (_Config.POVModeVR == _Config.VRIK_FPP_HMD || _Config.POVModeVR == _Config.VRIK_FPP_FREE))
 			_VRIKRestoreInTicks = _Config.UpdatePositioningVRIK(_VRIKRestoreInTicks)
 			If (_VRIKRestoreInTicks < 0)
 				_VRIKRestoreInTicks = 0

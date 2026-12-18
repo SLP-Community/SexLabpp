@@ -10,6 +10,9 @@ ScriptName sslActorLibrary extends sslSystemLibrary
 String Property ACTIVE_SET_PREFIX = "SexLabActiveSet" AutoReadOnly Hidden
 String Property ACTIVE_LAYER_PREFIX = "SexLabActiveLayer" AutoReadOnly Hidden
 String Property LAST_APPLIED_TIME_PREFIX = "SexLabLastAppliedTime" AutoReadOnly Hidden
+; Seconds the current layer of a type has been on the actor, added up by sslActorCumEffect from the game time
+; that passed. The time stamp above is no longer written, only cleared
+String Property APPLIED_SECONDS_PREFIX = "SexLabAppliedSeconds" AutoReadOnly Hidden
 String Property LAST_APPLIED_TEXTURE_PREFIX = "SexLabLastAppliedTexture" AutoReadOnly Hidden
 String Property APPLIED_TEXTURE_LIST = "SexLabAppliedTextureList" AutoReadOnly Hidden
 
@@ -58,11 +61,16 @@ EndFunction
 
 Function RemoveCumFx(Actor akTarget, int aiType)
 	If (aiType == FX_ALL)
+		bool nothingListed = StorageUtil.IntListCount(akTarget, APPLIED_TEXTURE_LIST) == 0
 		int removeFxType = 0
 		While (removeFxType < MAX_FX_TYPES)
 			RemoveCumFx(akTarget, removeFxType)
 			removeFxType += 1
 		EndWhile
+		If (nothingListed)
+			; no type was listed, so the loop above removed nothing: still clear stray layers
+			RemoveStrayOverlays(akTarget)
+		EndIf
 		return
 	EndIf
 	int removed = StorageUtil.IntListRemove(akTarget, APPLIED_TEXTURE_LIST, aiType)
@@ -82,9 +90,12 @@ Function RemoveCumFx(Actor akTarget, int aiType)
 	StorageUtil.UnsetStringValue(akTarget, ACTIVE_SET_PREFIX + aiType)
 	StorageUtil.UnsetIntValue(akTarget, ACTIVE_LAYER_PREFIX + aiType)
 	StorageUtil.UnsetFloatValue(akTarget, LAST_APPLIED_TIME_PREFIX + aiType)
+	StorageUtil.UnsetFloatValue(akTarget, APPLIED_SECONDS_PREFIX + aiType)
 	StorageUtil.UnsetStringValue(akTarget, LAST_APPLIED_TEXTURE_PREFIX + aiType)
 	If (StorageUtil.IntListCount(akTarget, APPLIED_TEXTURE_LIST) == 0)
 		akTarget.RemoveSpell(abCumFX)
+		; nothing is applied any more, so a cum texture still on the actor was left behind
+		RemoveStrayOverlays(akTarget)
 	EndIf
 	int handle = ModEvent.Create("SexLabClearCum")
 	ModEvent.PushForm(handle, akTarget)
@@ -287,6 +298,8 @@ Form[] Function UnequipSlots(Actor akActor, int aiSlots) native global
 
 String Function PickRandomFxSet(Actor akActor, int aiType) native global
 int Function GetFxSetCount(int asType, String asSet) native global
+; Overlay areas ("Face", "Body", "Hands", "Feet") the set is drawn on, from the "areas" of its config entry
+String[] Function GetFxSetAreas(Actor akActor, int aiType, String asSet) native global
 
 Form[] Function StripActorImpl(Actor akActor, int aiSlots, bool abStripWeapons = true, bool abAnimate = false)
 	abAnimate = abAnimate && akActor.GetWornForm(0x4)	; Body armor slot
@@ -344,20 +357,17 @@ Function BeginOverlay(Actor akTarget, int aiType)
 		normalTexture = ""
 	EndIf
 	StorageUtil.SetStringValue(akTarget, LAST_APPLIED_TEXTURE_PREFIX + aiType, texturePath)
-	StorageUtil.SetFloatValue(akTarget, LAST_APPLIED_TIME_PREFIX + aiType, SexLabUtil.GetCurrentGameRealTime())
+	StorageUtil.SetFloatValue(akTarget, APPLIED_SECONDS_PREFIX + aiType, 0.0)
 	StorageUtil.IntListAdd(akTarget, APPLIED_TEXTURE_LIST, aiType, false)
-	String[] parts = GetAreas()
+	String[] parts = GetFxSetAreas(akTarget, aiType, set)
 	int i = 0
 	While (i < parts.Length)
 		String part = parts[i]
-		; !(Menu.LimitCumAreas && (part == "Hands" || part == "Feet")) && !part == "Face" || part == "Oral" && part == "Face"
-		If (part != "Face" || (part == "Face" && aiType == FX_ORAL))
-			Int slot = GetEmptySlot(akTarget, isFemale, part, lastEffect)
-			If slot != -1
-				ApplyOverlay(akTarget, isFemale, part, slot, texturePath, normalTexture)
-			Else
-				Log(akTarget + ": Error applying overlay to area: " + part)
-			EndIf
+		Int slot = GetEmptySlot(akTarget, isFemale, part, lastEffect)
+		If slot != -1
+			ApplyOverlay(akTarget, isFemale, part, slot, texturePath, normalTexture)
+		Else
+			Log(akTarget + ": Error applying overlay to area: " + part)
 		EndIf
 		i += 1
 	EndWhile
@@ -395,14 +405,43 @@ Function RemovePartOverlay(Actor akTarget, bool isFemale, String LastEffect)
 			String Node = parts[i] + " [ovl" + j + "]"
 			String TexPath = NiOverride.GetNodeOverrideString(akTarget, isFemale, Node, 9, 0)
 			If (TexPath == LastEffect)
-				NiOverride.AddNodeOverrideString(akTarget, isFemale, Node, 9, 0, "actors\\character\\overlays\\default.dds", true)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 9, 0)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 9, 1)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 7, -1)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 0, -1)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 8, -1)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 2, -1)
-				NiOverride.RemoveNodeOverride(akTarget, isFemale, Node, 3, -1)
+				ClearOverlay(akTarget, isFemale, Node)
+			EndIf
+		EndWhile
+		i += 1
+	EndWhile
+EndFunction
+
+Function ClearOverlay(Actor akTarget, bool isFemale, String asNode)
+	NiOverride.AddNodeOverrideString(akTarget, isFemale, asNode, 9, 0, "actors\\character\\overlays\\default.dds", true)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 9, 0)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 9, 1)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 7, -1)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 0, -1)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 8, -1)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 2, -1)
+	NiOverride.RemoveNodeOverride(akTarget, isFemale, asNode, 3, -1)
+EndFunction
+
+; Empties every overlay slot that still shows one of our textures. Only called when no fx type is applied to
+; the actor, so whatever it finds is a layer an earlier apply lost track of
+Function RemoveStrayOverlays(Actor akTarget)
+	bool isFemale = akTarget.GetLeveledActorBase().GetSex() == 1
+	String[] parts = GetAreas()
+	Int i = 0
+	While (i < parts.Length)
+		Int j = GetNumSlots(parts[i])
+		While (j > 0)
+			j -= 1
+			String Node = parts[i] + " [ovl" + j + "]"
+			String TexPath = NiOverride.GetNodeOverrideString(akTarget, isFemale, Node, 9, 0)
+			If (StringUtil.Find(TexPath, "SexLab/CumFx/") == 0 || StringUtil.Find(TexPath, "SexLab\\CumFx\\") == 0)
+				If (StorageUtil.IntListCount(akTarget, APPLIED_TEXTURE_LIST) > 0)
+					; a new layer was applied while we were looking (every call here lets other threads in)
+					return
+				EndIf
+				Log("RemoveStrayOverlays: " + TexPath + " cleared from " + Node + " on " + akTarget.GetLeveledActorBase().GetName())
+				ClearOverlay(akTarget, isFemale, Node)
 			EndIf
 		EndWhile
 		i += 1
@@ -410,16 +449,30 @@ Function RemovePartOverlay(Actor akTarget, bool isFemale, String LastEffect)
 EndFunction
 
 int Function GetEmptySlot(Actor akTarget, bool isFemale, String asArea, String asLastEffect)
+	; The slot holding this type's previous layer wins over a free one, wherever it sits. Taking the first
+	; free slot from the top moved the type to a slot another type had just given up, and the layer in its
+	; old slot stayed for good: removal only looks for the texture applied last
+	int free = -1
 	int i = GetNumSlots(asArea)
 	While (i > 0)
 		i -= 1
 		String TexPath = NiOverride.GetNodeOverrideString(akTarget, isFemale, asArea + " [ovl" + i + "]", 9, 0)
 		Log("GetEmptySlot(): akTarget: " + akTarget.GetBaseObject().GetName() + ". Slot: " + i + ". TexPath: " + TexPath)
-		If (TexPath == "" || (asLastEffect != "" && TexPath == asLastEffect) || TexPath == "actors\\character\\overlays\\default.dds")
+		If (asLastEffect != "" && TexPath == asLastEffect)
 			Log("GetEmptySlot(): Slot " + i + " chosen for area: " + asArea + " on " + akTarget.GetLeveledActorBase().GetName())
 			Return i
+		ElseIf (free == -1 && (TexPath == "" || TexPath == "actors\\character\\overlays\\default.dds"))
+			free = i
+			If (asLastEffect == "")
+				; first layer of this type: there is no previous layer to look for further down
+				i = 0
+			EndIf
 		EndIf
 	EndWhile
+	If (free != -1)
+		Log("GetEmptySlot(): Slot " + free + " chosen for area: " + asArea + " on " + akTarget.GetLeveledActorBase().GetName())
+		Return free
+	EndIf
 	Log("GetEmptySlot(): Error: Could not find a free slot in area: " + asArea)
 	Return -1
 EndFunction

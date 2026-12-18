@@ -4,10 +4,12 @@
 #include "Serialization.h"
 #include "Thread/Collision/CollisionHandler.h"
 #include "Thread/Hooks.h"
+#include "Thread/VRAnimObjects.h"
 #include "Thread/Interface/FurnSelectMenu.h"
 #include "Thread/Interface/SceneHUD.h"
 #include "Thread/Interface/StageSelectMenu.h"
 #include "Thread/Interface/UI/Theme.h"
+#include "Thread/Thread.h"
 #include "UserData/StripData.h"
 
 // class EventHandler :
@@ -82,6 +84,7 @@ static void SKSEMessageHandler(SKSE::MessagingInterface::Message* message)
     case SKSE::MessagingInterface::kDataLoaded:
         Thread::Interface::UI::Theme::Load();
         Settings::Initialize();
+        Thread::VRAnimObjects::Initialize();
         if (!GameForms::LoadData()) {
             logger::critical("Unable to load esp objects");
             const auto err =
@@ -105,8 +108,13 @@ static void SKSEMessageHandler(SKSE::MessagingInterface::Message* message)
             UserData::StripData::GetSingleton()->Save();
         }).detach();
         break;
+    case SKSE::MessagingInterface::kPreLoadGame:
+    case SKSE::MessagingInterface::kNewGame:
+        Thread::VRAnimObjects::Reset();
+        break;
     case SKSE::MessagingInterface::kPostLoadGame:
         // EventHandler::GetSingleton()->Register();
+        Thread::Instance::RestoreActorsAfterLoad();
         break;
     }
 }
