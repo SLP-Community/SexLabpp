@@ -639,7 +639,7 @@ namespace Thread
                 pending.retryDelay = 0.1f;
                 continue;
             }
-            VRAnimObjects::Apply(pending.actor, pending.event.c_str(), activeStage->positions[pending.position].offset.ApplyReturn(baseCoordinates));
+            VRAnimObjects::Apply(pending.actor, pending.event.c_str(), activeStage->GetPositions()[pending.position].GetOffset().ApplyReturn(baseCoordinates));
             pending.previousClips = std::move(activeClips[i]);
             pending.transitionAcknowledged = true;
             const auto readinessElapsed = pending.elapsed;
