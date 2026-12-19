@@ -26,7 +26,15 @@ namespace Thread
             Total
         };
 
-        using FurnitureMapping = std::vector<std::pair<RE::TESObjectREFR*, Registry::FurnitureOffset>>;
+        struct FurnitureCandidate
+        {
+            RE::TESObjectREFR* ref{ nullptr };
+            Registry::FurnitureOffset offset{};
+            std::optional<Registry::Coordinate> worldCoordinates{};
+            RE::FormID displayFormId{ 0 };
+        };
+
+        using FurnitureMapping = std::vector<FurnitureCandidate>;
         using SceneMapping = std::array<std::vector<const Registry::Animation::Scene*>, SceneType::Total>;
 
       public:
@@ -48,12 +56,14 @@ namespace Thread
               alias(alias) {}
             ~Center() = default;
 
-            void SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset);
-            RE::TESObjectREFR* GetRef() { return alias->GetReference(); }
-            Registry::Coordinate GetCoordinates() { return playerCoordinates ? *playerCoordinates : Registry::Coordinate(GetRef()); }
+            void SetReference(RE::TESObjectREFR* a_ref, Registry::FurnitureOffset a_offset, std::optional<Registry::Coordinate> a_worldCoord = std::nullopt);
+            RE::TESObjectREFR* GetRef() const { return alias->GetReference(); }
+            Registry::Coordinate GetCoordinates() const { return playerCoordinates ? *playerCoordinates : Registry::Coordinate(GetRef()); }
+            Registry::Coordinate GetBaseCoordinates() const;
 
             RE::BGSRefAlias* alias;
             Registry::FurnitureOffset offset{};
+            std::optional<Registry::Coordinate> worldCoordinates{};
             std::optional<Registry::Coordinate> playerCoordinates{};
             const Registry::FurnitureDetails* details{ nullptr };
         };
@@ -209,6 +219,7 @@ namespace Thread
         bool playerDialoguePending{ false };
         bool playerSheatheActionSubmitted{ false };
         bool playerSheathePending{ false };
+        bool isEnding{ false };
         float animationPlaybackSpeed{ 1.0f };
         FixedLengthTimer fixedLengthTimer{};
 
@@ -233,6 +244,8 @@ namespace Thread
         CenterSelection GetSelectionMethod(FurniturePreference furniturePreference);
         void InitializeCenterRefMenu(const FurnitureMapping& a_furnitures, RE::Actor* a_tmpCenter);
         FurnitureMapping GetUniqueFurnituesOfTypeInBound(RE::Actor* a_centerAct, REX::EnumSet<Registry::FurnitureType::Value> a_furnitureTypes);
+        std::vector<const RE::TESObjectREFR*> GetPositionRefs() const;
+        static std::optional<Registry::FurnitureOffset> PickFurnitureOffset(const std::vector<Registry::FurnitureOffset>& a_offsets, const std::function<bool(Registry::FurnitureType)>& a_isCompatible);
         bool GetActiveClips(RE::Actor* a_actor, std::vector<ActiveClip>& a_clips) const;
         bool QueueActorRecoveries(bool a_preparationBarrier);
         void TryStartAnimations();

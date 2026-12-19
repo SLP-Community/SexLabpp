@@ -239,15 +239,6 @@ namespace Papyrus::SexLabRegistry
                         return !a_scene->IsCompatibleFurniture(details);
                     });
                 }
-            } else if (a_furniturepref == FurniturePreference::Prefer) {
-                const auto where = std::remove_if(scenes.begin(), scenes.end(), [&](const Registry::Animation::Scene* a_scene) {
-                    return !a_scene->RequiresFurniture();
-                });
-                if (where != scenes.begin()) {
-                    scenes.erase(where, scenes.end());
-                } else {
-                    logger::info("Validating Center; Prefering furnitures but no furniture animations in set");
-                }
             } else if (a_furniturepref == FurniturePreference::Disallow) {
                 std::erase_if(scenes, [&](const Registry::Animation::Scene* a_scene) {
                     return a_scene->RequiresFurniture();
@@ -864,8 +855,7 @@ namespace Papyrus::SexLabRegistry
             return;
         }
         const auto& func = [&](auto scene) {
-            const Registry::Coordinate coordinate{ a_newoffset };
-            scene->GetFurnitureOffset().SetOffset(coordinate);
+            scene->GetFurnitureOffset().SetOffset(a_newoffset[0], a_newoffset[1], a_newoffset[2], a_newoffset[3]);
         };
         const auto foundScene = Registry::Library::GetSingleton()->EditScene(a_id, func);
         if (!foundScene) {
@@ -943,11 +933,10 @@ namespace Papyrus::SexLabRegistry
                 a_vm->TraceStack("New offsets are of incorrect size", a_stackID);
                 return;
             }
-            const Registry::Coordinate coordinate{ a_newoffset };
             if (a_stage.empty()) {
                 scene->ForEachStage([&](Registry::Animation::Stage* stage) {
                     if (static_cast<size_t>(n) < stage->GetPositions().size()) {
-                        stage->GetPositions()[n].GetOffset().SetOffset(coordinate);
+                        stage->GetPositions()[n].GetOffset().SetOffset(a_newoffset[0], a_newoffset[1], a_newoffset[2], a_newoffset[3]);
                     }
                     return false;
                 });
@@ -961,7 +950,7 @@ namespace Papyrus::SexLabRegistry
                     a_vm->TraceStack("Invalid position idx", a_stackID);
                     return;
                 }
-                stage->GetPositions()[n].GetOffset().SetOffset(coordinate);
+                stage->GetPositions()[n].GetOffset().SetOffset(a_newoffset[0], a_newoffset[1], a_newoffset[2], a_newoffset[3]);
             }
         });
         if (!foundScene) {
