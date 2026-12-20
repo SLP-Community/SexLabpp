@@ -148,10 +148,21 @@ namespace Util
             }
         }
 
+        // The scene lock (Thread::Collision::CollisionHandler) detaches an actor's character controller from its
+        // Havok world, so the controller reports no world. Its body still exists and is realigned to the actor
+        // on every MoveHavok, so use the world of the actor's cell to measure it and to cast from it.
+        inline RE::bhkWorld* GetCharacterWorld(RE::Actor* a_actor, RE::bhkCharacterController* a_controller)
+        {
+            if (const auto world = a_controller ? a_controller->GetHavokWorld() : nullptr)
+                return world;
+            const auto cell = a_actor ? a_actor->GetParentCell() : nullptr;
+            return cell ? cell->GetbhkWorld() : nullptr;
+        }
+
         inline std::optional<AABB> BuildCharacterAABB(RE::Actor* a_actor)
         {
             const auto controller = a_actor ? a_actor->GetCharController() : nullptr;
-            const auto bhkWorld = controller ? controller->GetHavokWorld() : nullptr;
+            const auto bhkWorld = GetCharacterWorld(a_actor, controller);
             if (!controller || !bhkWorld)
                 return std::nullopt;
 
@@ -275,7 +286,7 @@ namespace Util
         inline bool HasBlockingWorldCollision(RE::Actor* a_actor, const RE::NiPoint3& a_target, std::span<const ActorBound> a_actorBounds)
         {
             const auto controller = a_actor->GetCharController();
-            const auto bhkWorld = controller ? controller->GetHavokWorld() : nullptr;
+            const auto bhkWorld = GetCharacterWorld(a_actor, controller);
             const auto havokWorld = bhkWorld ? bhkWorld->GetWorld1() : nullptr;
             if (!controller || !bhkWorld || !havokWorld)
                 return true;
