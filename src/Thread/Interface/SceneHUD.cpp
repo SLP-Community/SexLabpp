@@ -176,11 +176,6 @@ namespace Thread::Interface
     void __stdcall SceneHUD::PassiveHUDCallback()
     {
         auto& hud = GetSingleton();
-        static bool loggedCallback{};
-        if (!loggedCallback) {
-            logger::info("[SLP_VR_HUD] Framework passive HUD callback invoked");
-            loggedCallback = true;
-        }
         const bool visible = hud.ShouldRender() && hud._elements != nullptr && !hud._focused;
         UI::VRPassiveHUD::Render(+[] { GetSingleton().Render(true); }, visible);
     }

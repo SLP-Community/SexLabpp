@@ -127,6 +127,7 @@ namespace Thread::Interface::UI::VRPassiveHUD
         int geometryCapacity{};
         VRPanelInput panelInput;
         ImGuiMCP::ImGuiContext* hookedContext{};
+        bool panelInputHookFailureLogged{};
 
         void PanelInputHook(ImGuiMCP::ImGuiContext*, ImGuiMCP::ImGuiContextHook*)
         {
@@ -191,13 +192,22 @@ namespace Thread::Interface::UI::VRPassiveHUD
             using AddHook = ImGuiMCP::ImGuiID (*)(ImGuiMCP::ImGuiContext*, const ImGuiMCP::ImGuiContextHook*);
             auto add = GetMenuFrameworkFunction<AddHook>("igAddContextHook");
             if (!add || std::strcmp(ImGuiMCP::GetVersion(), "1.90.8") != 0) {
-                logger::error("VR panel input hook unavailable or ImGui layout version unsupported");
+                if (!panelInputHookFailureLogged) {
+                    logger::error("VR panel input hook unavailable or ImGui layout version unsupported");
+                    panelInputHookFailureLogged = true;
+                }
                 return;
             }
             ImGuiMCP::ImGuiContextHook hook{};
             hook.Type = ImGuiMCP::ImGuiContextHookType_NewFramePre;
             hook.Callback = PanelInputHook;
-            if (add(host, &hook)) hookedContext = host;
+            if (add(host, &hook)) {
+                hookedContext = host;
+                panelInputHookFailureLogged = false;
+            } else if (!panelInputHookFailureLogged) {
+                logger::error("Failed to register VR panel input hook");
+                panelInputHookFailureLogged = true;
+            }
         }
 
         bool Initialize(ID3D11RenderTargetView* target)
@@ -409,7 +419,7 @@ namespace Thread::Interface::UI::VRPassiveHUD
                 ReportRenderFailure(RenderFailure::ClientRegistration, "ImGuiVRHelper client registration failed");
                 return false;
             }
-            logger::info("[SLP_VR_HUD] registered passive HUD; Framework DLL unchanged; modal focus never requested");
+            logger::info("[SLP_VR_HUD] Passive HUD registered with ImGui VR Helper");
         }
         auto* host = ImGuiMCP::GetCurrentContext();
         if (host)

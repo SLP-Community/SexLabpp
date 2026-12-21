@@ -20,6 +20,13 @@ meta.ini
 *.dll
 *.pdb
 *.pex
+/PapyrusDeps/
+/Master repo.url
+/build.bat
+/install-to-mod.bat
+/cene and view-mode support*
+/lib/DearImGui/
+/lib/ImGuiVRHelper/
 
 __pycache__/
 .venv
