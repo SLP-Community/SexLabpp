@@ -35,11 +35,11 @@ Furniture\dwemer\dwefurniturebedsingle01.nif:
 Furniture\dwemer\dwefurniturebench01.nif:
   Type: BenchMisc
   Offset:
-    - [0.0, 0.0, -30, 0.0]
+    - [0.0, 0.0, 0.0, 0.0]
 Furniture\dwemer\dwefurniturechair01.nif:
   Type: Chair
   Offset:
-    - [0.0, 1, -30, 0.0]
+    - [0.0, 1, 0.0, 0.0]
 Furniture\dwemer\dwefurniturechair02.nif:
   Type: ChairMisc
   Offset:
@@ -47,19 +47,19 @@ Furniture\dwemer\dwefurniturechair02.nif:
 Furniture\dwemer\dwefurniturehighbench01.nif:
   Type: BenchMisc
   Offset:
-    - [-85.6, -16.9, -39, 0.0]
+    - [0.0, -6.4, 0.0, 0.0]
 Furniture\dwemer\dwefurniturehighbenchshort01.nif:
   Type: BenchMisc
   Offset:
-    - [-52, -17, -42, 0.0]
+    - [0.0, -0.5, 0.0, 0.0]
 Furniture\dwemer\dwefurniturehighchair01.nif:
   Type: Chair
   Offset:
-    - [-3, -17, -39, 0.0]
+    - [1.7, -3.8, 0.0, 0.0]
 Furniture\dwemer\dwefurniturehighchair02.nif:
   Type: ChairBar
   Offset:
-    - [-3, -17, -39, 0.0]
+    - [3.2, 1.9, 0.0, 0.0]
 Furniture\dwemer\dwefurnituretablea01.nif:
   Type: Table
   Offset:

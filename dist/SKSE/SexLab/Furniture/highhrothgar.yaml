@@ -9,11 +9,11 @@ Furniture\highhrothgar\hhfurniturebedsingle01.nif:
 Furniture\highhrothgar\hhfurniturebench01.nif:
   Type: Bench
   Offset:
-    - [0.0, -2.2, -30, 0]
+    - [0.0, 0.0, 0.0, 0]
 Furniture\highhrothgar\hhfurniturechair01.nif:
   Type: ChairMisc
   Offset:
-    - [0.0, 5.1, -30, 0]
+    - [0.0, 5.1, 0.0, 0]
 Furniture\highhrothgar\hhfurniturechair02.nif:
   Type: Chair
   Offset:
@@ -25,7 +25,7 @@ Furniture\highhrothgar\hhfurnituretable01.nif:
 Furniture\highhrothgar\hhfurnituretable02.nif:
   Type: TableCounter
   Offset:
-    - [-169, -32, 0.0, 90]
+    - [-138, -32, 0.0, 90]
 Furniture\highhrothgar\hhfurnituretableround01.nif:
   Type: Table
   Offset:
