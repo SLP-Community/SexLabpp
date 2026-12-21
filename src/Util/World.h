@@ -1,6 +1,7 @@
 #pragma once
 
 #include <numbers>
+#include <span>
 
 // CommonLib only declares these base virtuals, we gotta define them here so custom collectors link and reset to Havok's maximum-distance sentinel
 inline RE::hkpCdPointCollector::~hkpCdPointCollector() = default;
@@ -11,34 +12,69 @@ inline void RE::hkpCdPointCollector::Reset()
 
 namespace Util
 {
-    inline void ForEachObjectInRange(RE::TESObjectREFR* a_center, float a_radius, std::function<RE::BSContainer::ForEachResult(RE::TESObjectREFR*)> a_forEachFunc)
+    inline void ForEachCellInRange(RE::TESObjectREFR* a_center, float a_radius, std::function<void(RE::TESObjectCELL*)> a_forEachFunc)
     {
+        if (!a_center || a_radius <= 0.0f) {
+            return;
+        }
         const auto TES = RE::TES::GetSingleton();
-        const auto center_coords = a_center->GetPosition();
+        if (!TES) {
+            return;
+        }
+        const auto centerCoords = a_center->GetPosition();
         if (const auto interior = TES->interiorCell; interior) {
-            interior->ForEachReferenceInRange(center_coords, a_radius, a_forEachFunc);
-        } else if (const auto grids = TES->gridCells; grids) {
-            auto gridLength = grids->length;
-            if (gridLength > 0) {
-                float yPlus = center_coords.y + a_radius;
-                float yMinus = center_coords.y - a_radius;
-                float xPlus = center_coords.x + a_radius;
-                float xMinus = center_coords.x - a_radius;
-                for (uint32_t x = 0, y = 0; (x < gridLength && y < gridLength); x++, y++) {
+            a_forEachFunc(interior);
+            return;
+        }
+        if (const auto grids = TES->gridCells; grids && grids->length > 0) {
+            const float yPlus = centerCoords.y + a_radius;
+            const float yMinus = centerCoords.y - a_radius;
+            const float xPlus = centerCoords.x + a_radius;
+            const float xMinus = centerCoords.x - a_radius;
+            for (uint32_t x = 0; x < grids->length; ++x) {
+                for (uint32_t y = 0; y < grids->length; ++y) {
                     const auto gridcell = grids->GetCell(x, y);
-                    if (gridcell && gridcell->IsAttached()) {
-                        auto cellCoords = gridcell->GetCoordinates();
-                        if (!cellCoords)
-                            continue;
-                        float worldX = cellCoords->worldX;
-                        float worldY = cellCoords->worldY;
-                        if (worldX < xPlus && (worldX + 4096.0) > xMinus && worldY < yPlus && (worldY + 4096.0) > yMinus) {
-                            gridcell->ForEachReferenceInRange(center_coords, a_radius, a_forEachFunc);
-                        }
+                    if (!gridcell || !gridcell->IsAttached()) {
+                        continue;
+                    }
+                    const auto cellCoords = gridcell->GetCoordinates();
+                    if (!cellCoords) {
+                        continue;
+                    }
+                    const float worldX = cellCoords->worldX;
+                    const float worldY = cellCoords->worldY;
+                    if (worldX < xPlus && (worldX + 4096.0f) > xMinus && worldY < yPlus && (worldY + 4096.0f) > yMinus) {
+                        a_forEachFunc(gridcell);
                     }
                 }
             }
         }
+        if (const auto ws = TES->GetRuntimeData2().worldSpace; ws) {
+            if (const auto skyCell = ws->GetSkyCell(); skyCell) {
+                a_forEachFunc(skyCell);
+            }
+        }
+    }
+
+    inline void ForEachObjectInRange(RE::TESObjectREFR* a_center, float a_radius, std::function<RE::BSContainer::ForEachResult(RE::TESObjectREFR*)> a_forEachFunc)
+    {
+        if (!a_center || a_radius <= 0.0f) {
+            return;
+        }
+        const auto centerCoords = a_center->GetPosition();
+        bool stopped = false;
+        ForEachCellInRange(a_center, a_radius, [&](RE::TESObjectCELL* a_cell) {
+            if (stopped || !a_cell) {
+                return;
+            }
+            a_cell->ForEachReferenceInRange(centerCoords, a_radius, [&](RE::TESObjectREFR* a_ref) {
+                const auto result = a_forEachFunc(a_ref);
+                if (result == RE::BSContainer::ForEachResult::kStop) {
+                    stopped = true;
+                }
+                return result;
+            });
+        });
     }
 
     namespace World

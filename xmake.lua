@@ -177,6 +177,7 @@ target(PROJECT_NAME)
     -- Source files
     set_pcxxheader("src/PCH.h")
     add_files("src/**.cpp")
+    add_syslinks("d3d11", "d3dcompiler")
     add_headerfiles("src/**.h")
     add_includedirs("src")
 
@@ -253,7 +254,11 @@ target("papyrus")
     add_includedirs("$(papyrus_include)/PapyrusUtil SE - Modders Scripting Utility Functions/Source/Scripts")
     add_includedirs("$(papyrus_include)/SkyUI SDK/Source/Scripts")
     add_includedirs("$(papyrus_include)/Race Menu Sources/Source/Scripts")
-    add_includedirs("$(papyrus_include)/Mfg-Fix-NG/Source/Scripts")
+    if (os.isdir(path.join(get_config("papyrus_include") or "", "Mfg-Fix-NG/Source/Scripts"))) then
+        add_includedirs("$(papyrus_include)/Mfg-Fix-NG/Source/Scripts")
+    else -- fallback for alternative directory name
+        add_includedirs("$(papyrus_include)/MfgFix NG/Source/Scripts")
+    end
     add_includedirs("$(papyrus_include)/VRIK Player Avatar/Source/Scripts")
     add_includedirs("$(papyrus_gamesource)/Source/Scripts")
 
