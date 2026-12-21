@@ -233,6 +233,7 @@ namespace Thread
                 if (instance->linkedQst != a_linkedQst) {
                     continue;
                 }
+                instance->isEnding = true;
                 instance->CancelFixedLengthTimer();
                 instance->ReleaseAnimations();
                 if (!instance->pendingAnimations.empty()) {
@@ -418,10 +419,10 @@ namespace Thread
     bool Instance::StartFixedLengthTimer()
     {
         fixedLengthTimer.state = FixedLengthTimer::State::Stopped;
-        if (!activeStage || activeStage->fixedlength == 0.0f) {
+        if (!activeStage || activeStage->GetFixedDuration() == 0.0f) {
             return false;
         }
-        const auto duration = activeStage->fixedlength / 1000.0f;
+        const auto duration = activeStage->GetFixedDuration() / 1000.0f;
         fixedLengthTimer.duration = duration;
         fixedLengthTimer.remaining = duration;
         fixedLengthTimer.state = FixedLengthTimer::State::Running;
@@ -629,9 +630,9 @@ namespace Thread
             }
             const bool firstDispatch = pending.dispatchAttempts == 0;
             if (firstDispatch) {
-                const auto& positionInfo = activeScene->GetNthPosition(pending.position);
+                const auto& actorData = activeScene->GetNthPosition(pending.position).get();
                 Collision::CollisionHandler::AddActor(pending.actor->GetFormID());
-                Registry::Scale::GetSingleton()->SetScale(pending.actor, positionInfo->data.GetRace(), positionInfo->data.GetScale());
+                Registry::Scale::GetSingleton()->SetScale(pending.actor, actorData.GetRace(), actorData.GetScale());
             }
             ReassertPlacement(pending.position, firstDispatch);
             pending.dispatchAttempts++;
@@ -639,7 +640,7 @@ namespace Thread
                 pending.retryDelay = 0.1f;
                 continue;
             }
-            VRAnimObjects::Apply(pending.actor, pending.event.c_str(), activeStage->positions[pending.position].offset.ApplyReturn(baseCoordinates));
+            VRAnimObjects::Apply(pending.actor, pending.event.c_str(), activeStage->GetPositions()[pending.position].GetOffset().ApplyReturn(baseCoordinates));
             pending.previousClips = std::move(activeClips[i]);
             pending.transitionAcknowledged = true;
             const auto readinessElapsed = pending.elapsed;

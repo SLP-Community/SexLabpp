@@ -809,7 +809,8 @@ State Animating
 		RefreshExpression()
 	EndFunction
 	Function RefreshExpressionEx(float afStrength)
-		If (_sex > 2)
+		If (_sex > 2 || !_Config.UseExpressions)
+			; Expressions off: the user gave the face to another mod, so the mouth is left alone too
 			return
 		ElseIf (sslBaseExpression.IsMouthOpen(_ActorRef))
 			If (!OpenMouth)
@@ -820,7 +821,7 @@ State Animating
 			Utility.Wait(0.7)
 		EndIf
 		String expression = GetActorExpression()
-		If (expression && _Config.UseExpressions && _livestatus == LIVESTATUS_ALIVE)
+		If (expression && _livestatus == LIVESTATUS_ALIVE)
 			sslBaseExpression.ApplyExpression(expression, _ActorRef, afStrength)
 		EndIf
 		If (_Config.DebugMode)
