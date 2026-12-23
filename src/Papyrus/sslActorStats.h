@@ -96,6 +96,7 @@ namespace Papyrus::ActorStats
         REGISTERFUNC(GetTimesAssaulted, "SexLabStatistics", true);
         REGISTERFUNC(GetTimesSubmissive, "SexLabStatistics", true);
         REGISTERFUNC(GetTimesDominant, "SexLabStatistics", true);
+        REGISTERFUNC(ResetStatistics, "SexLabStatistics", true);
 
         REGISTERFUNC(GetSexuality, "SexLabStatistics", true);
         REGISTERFUNC(SetSexuality, "SexLabStatistics", true);
