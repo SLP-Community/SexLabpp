@@ -816,8 +816,11 @@ State Making_M
 	; Invoked n times by Aliases and once by StartThread, then continue to next state
 	Function PrepareDone()
 		_prepareAsyncCount += 1
-		Log("PrepareDone() called " + _prepareAsyncCount + "/" + (_Positions.Length + 1) + " times")
-		If (_prepareAsyncCount < (_Positions.Length + 1))
+		; Log() lets other calls run, so compare this call's own count. Only one call may continue
+		int prepareCount = _prepareAsyncCount
+		int prepareTarget = _Positions.Length + 1
+		Log("PrepareDone() called " + prepareCount + "/" + prepareTarget + " times")
+		If (prepareCount != prepareTarget)
 			return
 		EndIf
 		If (HasPlayer)
