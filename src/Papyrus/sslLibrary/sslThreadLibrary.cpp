@@ -1,6 +1,5 @@
 #include "sslThreadLibrary.h"
 
-#include "Registry/Define/Animation.h"
 #include "Registry/Define/Fragment.h"
 #include "Registry/Define/Furniture.h"
 #include "Registry/Define/RaceKey.h"
@@ -23,9 +22,19 @@ namespace Papyrus::ThreadLibrary
         const auto center = a_center->GetPosition();
         std::vector<RE::TESObjectREFR*> ret{};
         Util::ForEachObjectInRange(a_center, a_radius, [&](RE::TESObjectREFR* ref) {
-            if (!ref || !ref->GetBaseObject()->Is(RE::FormType::Furniture) && a_radiusZ > 0.0f ? (std::fabs(center.z - ref->GetPosition().z) <= a_radiusZ) : true)
-                if (Registry::FurnitureType::IsBedType(ref))
-                    ret.push_back(ref);
+            if (!ref || ref->IsDisabled() || ref->IsDeleted()) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            const auto base = ref->GetBaseObject();
+            if (!base || !base->Is(RE::FormType::Furniture)) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            if (a_radiusZ > 0.0f && std::fabs(center.z - ref->GetPosition().z) > a_radiusZ) {
+                return RE::BSContainer::ForEachResult::kContinue;
+            }
+            if (Registry::FurnitureType::IsBedType(ref)) {
+                ret.push_back(ref);
+            }
             return RE::BSContainer::ForEachResult::kContinue;
         });
         std::sort(ret.begin(), ret.end(), [&](RE::TESObjectREFR* a_refA, RE::TESObjectREFR* a_refB) {
@@ -38,9 +47,18 @@ namespace Papyrus::ThreadLibrary
     {
         if (!a_reference) {
             a_vm->TraceStack("Reference is none", a_stackID);
-            return false;
+            return 0;
         }
-        return static_cast<int32_t>(Registry::FurnitureType::GetBedType(a_reference));
+        switch (Registry::FurnitureType::GetBedType(a_reference).value) {
+        case Registry::FurnitureType::BedRoll:
+            return 1;
+        case Registry::FurnitureType::BedSingle:
+            return 2;
+        case Registry::FurnitureType::BedDouble:
+            return 3;
+        default:
+            return 0;
+        }
     }
 
     bool IsBed(VM* a_vm, RE::VMStackID a_stackID, RE::StaticFunctionTag*, RE::TESObjectREFR* a_reference)
@@ -214,7 +232,7 @@ namespace Papyrus::ThreadLibrary
             a_includes.size() > 3 ? a_includes[3] : nullptr,
             "");
 
-        for (auto&& position : scene->positions) {
+        for (auto&& position : scene->GetPositions()) {
             RE::Actor* fill = nullptr;
             for (auto& include : a_includes) {
                 if (include && position.CanFillPosition(include)) {
@@ -257,7 +275,7 @@ namespace Papyrus::ThreadLibrary
             a_vm->TraceStack("Cannot sort actors by a none scene", a_stackID);
             return a_positions;
         }
-        auto subcount = scene->CountSubmissives();
+        auto subcount = scene->GetNumSubmissives();
         std::vector<Registry::ActorFragment> fragments;
         for (auto&& actor : a_positions) {
             const auto submissive = subcount > 0 && std::find(a_submissives.begin(), a_submissives.end(), actor) != a_submissives.end();

@@ -111,8 +111,8 @@ namespace
         if (!a_sceneOpaque || !a_tag || a_tag[0] == '\0') {
             return false;
         }
-        const auto* scene = static_cast<const Registry::Scene*>(a_sceneOpaque);
-        return scene->tags.HasTag(RE::BSFixedString(a_tag));
+        const auto* scene = static_cast<const Registry::Animation::Scene*>(a_sceneOpaque);
+        return scene->GetTags().HasTag(RE::BSFixedString(a_tag));
     }
 
     constexpr API::InterfaceV1 g_interfaceV1{
@@ -124,7 +124,7 @@ namespace
 
 namespace SexLab::APIImpl
 {
-    API::FilterAction FilterScenes(const std::vector<RE::Actor*>& a_actors, const std::vector<RE::Actor*>& a_submissives, std::vector<const Registry::Scene*>& a_scenes, API::FilterSource a_source, const Registry::TagDetails* a_callerTags, bool a_isRetryPass)
+    API::FilterAction FilterScenes(const std::vector<RE::Actor*>& a_actors, const std::vector<RE::Actor*>& a_submissives, std::vector<const Registry::Animation::Scene*>& a_scenes, API::FilterSource a_source, const Registry::TagDetails* a_callerTags, bool a_isRetryPass)
     {
         if (a_scenes.empty() || !g_hasSceneFilters.load(std::memory_order_acquire)) {
             return API::FilterAction::Apply;
@@ -146,13 +146,13 @@ namespace SexLab::APIImpl
         const auto actorHandles = toHandles(a_actors);
         const auto submissiveHandles = toHandles(a_submissives);
 
-        const auto views = a_scenes | std::views::transform([](const Registry::Scene* a_scene) {
+        const auto views = a_scenes | std::views::transform([](const Registry::Animation::Scene* a_scene) {
             return API::SceneView{
                 .opaque = a_scene,
-                .id = a_scene->id.c_str(),
-                .name = a_scene->name.c_str(),
-                .baseTags = static_cast<API::BaseTag>(a_scene->tags.GetBaseTagsRaw()),
-                .positionCount = a_scene->CountPositions(),
+                .id = a_scene->GetId().c_str(),
+                .name = a_scene->GetName().c_str(),
+                .baseTags = static_cast<API::BaseTag>(a_scene->GetTags().GetBaseTagsRaw()),
+                .positionCount = a_scene->GetNumPositions(),
                 .isPrivate = a_scene->IsPrivate(),
                 .hasCreatures = a_scene->HasCreatures(),
                 .requiresFurniture = a_scene->RequiresFurniture(),

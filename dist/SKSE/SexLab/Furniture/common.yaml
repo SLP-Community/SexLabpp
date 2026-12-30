@@ -1,15 +1,103 @@
 Furniture\common\commonbench01.nif:
   - Type: BenchMisc
     Offset:
-    - [0.0, 0.0, 0.0, 180]
+      - [0.0, 0.0, 0.0, 180]
   - Type: ChairCommon
     Offset:
-    - [0.0, 1, 0.0, 180]
+      - [0.0, 1, 0.0, 180]
 Furniture\common\commonbed01.nif:
   - Type: BedSingle
     Offset:
-    - [0.0, 0.0, 40.0, 0.0]
+      - [0.0, 0.0, 40.0, 0.0]
 Furniture\common\commonbeddouble01.nif:
   - Type: BedDouble
     Offset:
-    - [0.0, 0.0, 40.0, 0.0]
+      - [0.0, 0.0, 40.0, 0.0]
+Furniture\common\commonchair01.nif:
+  Type: ChairCommon
+  Offset:
+    - [0.0, 0.0, 0.0, 0.0]
+Clutter\common\commonchair02.nif:
+  Type: ChairCommon
+  Offset:
+    - [0.0, 0.0, 0.0, 0.0]
+Clutter\common\commonchair02static.nif:
+  Type: ChairCommon
+  Offset:
+    - [0.0, 0.0, 0.0, 0.0]
+Furniture\commontableonebench.nif:
+  - Type: Table
+    Offset:
+      - [0.0, -51.3, 0.0, 0.0]
+      - [-106.3, 0.0, 0.0, 90]
+      - [106.3, 0.0, 0.0, 270]
+  - Type: Bench
+    Offset:
+      - [0.0, 83.1, 0.0, 0.0]
+Furniture\commontabletwobenches.nif:
+  - Type: Table
+    Offset:
+      - [-106.3, 0.0, 0.0, 90]
+      - [106.3, 0.0, 0.0, 270]
+  - Type: Bench
+    Offset:
+      - [0.0, -82.8, 0.0, 180]
+      - [0.0, 83.1, 0.0, 0.0]
+Clutter\common\commontable01.nif:
+  Type: Table
+  Offset:
+    - [0.0, -51.3, 0.0, 0.0]
+    - [-106.3, 0.0, 0.0, 90]
+    - [0.0, 51.8, 0.0, 180]
+    - [106.3, 0.0, 0.0, 270]
+Clutter\common\commontable02.nif:
+  Type: Table
+  Offset:
+    - [0.0, -56.1, 0.0, 0.0]
+    - [-85.9, 0.0, 0.0, 90]
+    - [0.0, 54.4, 0.0, 180]
+    - [85.1, 0.0, 0.0, 270]
+Clutter\common\commontableround01.nif:
+  Type: Table
+  Offset:
+    - [0.0, -40.0, 0.0, 0.0]
+    - [-28.3, -28.3, 0.0, 45]
+    - [-40.0, 0.0, 0.0, 90]
+    - [-28.3, 28.3, 0.0, 135]
+    - [0.0, 40.0, 0.0, 180]
+    - [28.3, 28.3, 0.0, 225]
+    - [40.0, 0.0, 0.0, 270]
+    - [28.3, -28.3, 0.0, 315]
+Clutter\common\commontablesquare01.nif:
+  Type: Table
+  Offset:
+    - [0.0, -45.8, 0.0, 0.0]
+    - [-45.8, 0.0, 0.0, 90]
+    - [0.0, 45.8, 0.0, 180]
+    - [45.8, 0.0, 0.0, 270]
+Clutter\common\commontablethin01.nif:
+  Type: TableCounter
+  Offset:
+    - [0.0, -19.5, 0.0, 0.0]
+    - [0.0, 20.4, 0.0, 180]
+Clutter\common\commoncounter01.nif:
+  Type: TableCounter
+  Offset:
+    - [0.0, -21.2, 0.0, 0.0]
+    - [0.0, 33.0, 0.0, 180]
+Clutter\common\dresser01.nif:
+  Type: TableCounter
+  Offset:
+    - [0.0, -27.0, 0.0, 0.0]
+Clutter\common\endtable01.nif:
+  Type: TableCounter
+  Offset:
+    - [0.0, -27.0, 0.0, 0.0]
+Clutter\common\wardrobe01.nif:
+  Type: Wall
+  Offset:
+    - [0.0, -27.2, 0.0, 0.0]
+Clutter\common\cupboard01.nif:
+  Type: Wall
+  Offset:
+    - [0.0, -27.2, 0.0, 0.0]
