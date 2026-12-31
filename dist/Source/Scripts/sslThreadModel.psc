@@ -1582,8 +1582,8 @@ State Ending
 		EndIf
 		CancelPendingAnimations()
 		Config.DisableThreadControl(self as sslThreadController)
-		SendModEvent("SSL_CLEAR_Thread" + tid, "", 1.0)
 		MoveActorsAwayFromPlayer()
+		SendModEvent("SSL_CLEAR_Thread" + tid, "", 1.0)
 		UnregisterCollision()
 		If(IsObjectiveDisplayed(0))
 			SetObjectiveDisplayed(0, False)

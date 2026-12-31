@@ -3,6 +3,8 @@
 #include <numbers>
 #include <span>
 
+#include "Thread/Collision/CollisionHandler.h"
+
 // CommonLib only declares these base virtuals, we gotta define them here so custom collectors link and reset to Havok's maximum-distance sentinel
 inline RE::hkpCdPointCollector::~hkpCdPointCollector() = default;
 inline void RE::hkpCdPointCollector::Reset()
@@ -148,11 +150,24 @@ namespace Util
             }
         }
 
+        // The scene lock (Thread::Collision::CollisionHandler) detaches an actor's character controller from its
+        // Havok world, so GetHavokWorld() returns null. Its body stays alive and aligned via SetPositionImpl/MoveHavok,
+        // so fall back to the actor's cell world only for scene-locked actors (leaving ragdolled/unloaded actors skipped).
+        inline RE::bhkWorld* GetCharacterWorld(RE::Actor& a_actor, RE::bhkCharacterController& a_controller)
+        {
+            if (const auto world = a_controller.GetHavokWorld())
+                return world;
+            if (!Thread::Collision::CollisionHandler::HasActor(a_actor.GetFormID()))
+                return nullptr;
+            const auto cell = a_actor.GetParentCell();
+            return cell ? cell->GetbhkWorld() : nullptr;
+        }
+
         inline std::optional<AABB> BuildCharacterAABB(RE::Actor* a_actor)
         {
             const auto controller = a_actor ? a_actor->GetCharController() : nullptr;
-            const auto bhkWorld = controller ? controller->GetHavokWorld() : nullptr;
-            if (!controller || !bhkWorld)
+            const auto bhkWorld = controller ? GetCharacterWorld(*a_actor, *controller) : nullptr;
+            if (!bhkWorld)
                 return std::nullopt;
 
             const RE::BSReadLockGuard lock{ bhkWorld->worldLock };
@@ -275,9 +290,9 @@ namespace Util
         inline bool HasBlockingWorldCollision(RE::Actor* a_actor, const RE::NiPoint3& a_target, std::span<const ActorBound> a_actorBounds)
         {
             const auto controller = a_actor->GetCharController();
-            const auto bhkWorld = controller ? controller->GetHavokWorld() : nullptr;
+            const auto bhkWorld = controller ? GetCharacterWorld(*a_actor, *controller) : nullptr;
             const auto havokWorld = bhkWorld ? bhkWorld->GetWorld1() : nullptr;
-            if (!controller || !bhkWorld || !havokWorld)
+            if (!havokWorld)
                 return true;
 
             const RE::BSReadLockGuard lock{ bhkWorld->worldLock };
