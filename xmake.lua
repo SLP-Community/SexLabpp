@@ -178,8 +178,8 @@ target(PROJECT_NAME)
     set_pcxxheader("src/PCH.h")
     add_files("src/**.cpp")
     add_syslinks("d3d11", "d3dcompiler")
-    add_headerfiles("src/**.h")
-    add_includedirs("src")
+    add_headerfiles("src/**.h", "include/**.h")
+    add_includedirs("src", "include")
 
     -- flags
     add_cxxflags(

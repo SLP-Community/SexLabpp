@@ -1,6 +1,6 @@
 #pragma once
 
-#include "API/SexLabAPI.h"
+#include "SexLabAPI.h"
 #include "Registry/Animation/Scene.h"
 #include "Registry/Define/Tags.h"
 
