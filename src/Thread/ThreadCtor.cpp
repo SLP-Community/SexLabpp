@@ -89,14 +89,10 @@ namespace Thread
         const auto fragments = std::ranges::fold_left(positions, std::vector<Registry::ActorFragment>{}, [&](auto&& acc, const auto& it) {
             return (acc.push_back(it.data), acc);
         });
-        const auto [actors, submissives] = std::ranges::fold_left(positions, std::pair{ std::vector<RE::Actor*>(), std::vector<RE::Actor*>() }, [&](auto&& acc, const auto& it) {
-            const auto actor = it.data.GetActor();
-            if (it.data.IsSubmissive()) {
-                acc.second.push_back(actor);
-            }
-            acc.first.push_back(actor);
-            return acc;
-        });
+        const auto getActor = [](const auto& it) { return it.data.GetActor(); };
+        const auto isSubmissive = [](const auto& it) { return it.data.IsSubmissive(); };
+        const auto actors = positions | std::views::transform(getActor) | std::ranges::to<std::vector>();
+        const auto submissives = positions | std::views::filter(isSubmissive) | std::views::transform(getActor) | std::ranges::to<std::vector>();
         constexpr std::array<SexLab::API::FilterSource, SceneType::Total> filterSources{
             SexLab::API::FilterSource::ThreadPrimary,
             SexLab::API::FilterSource::ThreadLeadIn,

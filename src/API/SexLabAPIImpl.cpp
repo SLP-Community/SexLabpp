@@ -6,66 +6,13 @@ namespace
 
     static_assert(sizeof(bool) == 1);
 
-#define VERIFY_BASE_TAG(name) \
-    static_assert(std::to_underlying(API::BaseTag::name) == std::to_underlying(Registry::Tag::name))
-
-    VERIFY_BASE_TAG(SixtyNine);
-    VERIFY_BASE_TAG(Anal);
-    VERIFY_BASE_TAG(Asphyxiation);
-    VERIFY_BASE_TAG(Blowjob);
-    VERIFY_BASE_TAG(Boobjob);
-    VERIFY_BASE_TAG(BreastSucking);
-    VERIFY_BASE_TAG(Buttjob);
-    VERIFY_BASE_TAG(Cowgirl);
-    VERIFY_BASE_TAG(Cunnilingus);
-    VERIFY_BASE_TAG(Deepthroat);
-    VERIFY_BASE_TAG(Doggy);
-    VERIFY_BASE_TAG(Dominant);
-    VERIFY_BASE_TAG(DoublePenetration);
-    VERIFY_BASE_TAG(FaceSitting);
-    VERIFY_BASE_TAG(Facial);
-    VERIFY_BASE_TAG(Feet);
-    VERIFY_BASE_TAG(Fingering);
-    VERIFY_BASE_TAG(Fisting);
-    VERIFY_BASE_TAG(Footjob);
-    VERIFY_BASE_TAG(Forced);
-    VERIFY_BASE_TAG(Grinding);
-    VERIFY_BASE_TAG(Handjob);
-    VERIFY_BASE_TAG(Humiliation);
-    VERIFY_BASE_TAG(LeadIn);
-    VERIFY_BASE_TAG(LotusPosition);
-    VERIFY_BASE_TAG(Masturbation);
-    VERIFY_BASE_TAG(Missionary);
-    VERIFY_BASE_TAG(Oral);
-    VERIFY_BASE_TAG(Penetration);
-    VERIFY_BASE_TAG(ProneBone);
-    VERIFY_BASE_TAG(ReverseCowgirl);
-    VERIFY_BASE_TAG(ReverseSpitroast);
-    VERIFY_BASE_TAG(Rimming);
-    VERIFY_BASE_TAG(Spanking);
-    VERIFY_BASE_TAG(Spitroast);
-    VERIFY_BASE_TAG(Teasing);
-    VERIFY_BASE_TAG(Toys);
-    VERIFY_BASE_TAG(Tribadism);
-    VERIFY_BASE_TAG(TriplePenetration);
-    VERIFY_BASE_TAG(Vaginal);
-    VERIFY_BASE_TAG(Behind);
-    VERIFY_BASE_TAG(Facing);
-    VERIFY_BASE_TAG(Holding);
-    VERIFY_BASE_TAG(Hugging);
-    VERIFY_BASE_TAG(Kissing);
-    VERIFY_BASE_TAG(Kneeling);
-    VERIFY_BASE_TAG(Loving);
-    VERIFY_BASE_TAG(Lying);
-    VERIFY_BASE_TAG(Magic);
-    VERIFY_BASE_TAG(Sitting);
-    VERIFY_BASE_TAG(Spooning);
-    VERIFY_BASE_TAG(Standing);
-    VERIFY_BASE_TAG(Ryona);
-    VERIFY_BASE_TAG(Gore);
-    VERIFY_BASE_TAG(Oviposition);
-
-#undef VERIFY_BASE_TAG
+    // API::BaseTag must mirror Registry::Tag exactly, names and values
+    static_assert(std::ranges::equal(
+        magic_enum::enum_entries<API::BaseTag, magic_enum::as_flags<>>(),
+        magic_enum::enum_entries<Registry::Tag, magic_enum::as_flags<>>(),
+        [](const auto& a_lhs, const auto& a_rhs) {
+            return std::to_underlying(a_lhs.first) == std::to_underlying(a_rhs.first) && a_lhs.second == a_rhs.second;
+        }));
 
     struct SceneFilterListener
     {
