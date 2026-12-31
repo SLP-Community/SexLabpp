@@ -5,6 +5,7 @@
 #include "Thread/Collision/CollisionHandler.h"
 #include "Thread/Hooks.h"
 #include "Thread/VRAnimObjects.h"
+#include "Thread/VRFaceVisibility.h"
 #include "Thread/Interface/FurnSelectMenu.h"
 #include "Thread/Interface/SceneHUD.h"
 #include "Thread/Interface/StageSelectMenu.h"
@@ -111,6 +112,7 @@ static void SKSEMessageHandler(SKSE::MessagingInterface::Message* message)
     case SKSE::MessagingInterface::kPreLoadGame:
     case SKSE::MessagingInterface::kNewGame:
         Thread::VRAnimObjects::Reset();
+        Thread::VRFaceVisibility::Reset();
         break;
     case SKSE::MessagingInterface::kPostLoadGame:
         // EventHandler::GetSingleton()->Register();
