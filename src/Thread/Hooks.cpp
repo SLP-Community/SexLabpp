@@ -1,6 +1,7 @@
 #include "Hooks.h"
 
 #include "Thread.h"
+#include "VRFaceVisibility.h"
 
 namespace Thread::Hooks
 {
@@ -24,6 +25,8 @@ namespace Thread::Hooks
                 const auto frameDelta = *deltaTime;
                 Instance::UpdateAnimations(frameDelta);
                 original();
+                if (REL::Module::IsVR())
+                    VRFaceVisibility::Update();
                 if (!Util::IsGamePausedOrFrozen()) {
                     Thread::Interaction::NiSurface::Manager::OnFrameUpdate(frameDelta);
                 }
