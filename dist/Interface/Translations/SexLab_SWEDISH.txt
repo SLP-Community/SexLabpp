@@ -627,3 +627,48 @@ $SSL_Debaucherous	Debaucherous
 $SSL_Nymphomaniac	Nymphomaniac
 $SSL_Depraved	Depraved
 $SSL_Hypersexual	Hypersexual
+$SSL_VRSettings	VR Settings
+$SSL_VRTracking	View and tracking
+$SSL_VRControls	Gestures and effects
+$SSL_VRView	Camera
+$SSL_VRHmd	First-person recentering
+$SSL_VRSceneActive	Locked during player scenes
+$SSL_iPOVModeVR	Scene view
+$SSL_iPOVModeVRHighlight	Choose the scene perspective. Only the first free-hands mode uses the hand tracking setting.
+$SSL_iTrackHandsVR	Hand tracking
+$SSL_iTrackHandsVRHighlight	VRIK Interactive Hands can move tracked hands to the animation on hover or trigger input. Modes 0 and 1 both use free hands.
+$SSL_bTrackHeadVR	Track head
+$SSL_bTrackHeadVRHighlight	Let VRIK rotate the character's head with the headset in first person.
+$SSL_bLockHeightVR	Lock height in third person
+$SSL_bLockHeightVRHighlight	Lock the headset height to the body in third person. First person always locks height.
+$SSL_bVRScaleBody	Scale body
+$SSL_bVRScaleBodyHighlight	Adjust VRIK body and arm size to the player's scale.
+$SSL_bVRGestures	Scene gestures
+$SSL_bVRGesturesHighlight	Enable VRIK gestures for scene controls.
+$SSL_bVRGestureHaptics	Gesture haptics
+$SSL_bVRGestureHapticsHighlight	Use controller vibration for scene gestures.
+$SSL_bVROrgasmFX	Orgasm effect
+$SSL_bVROrgasmFXHighlight	Enable the VR orgasm effect.
+$SSL_fDistHideHeadVR	Hide head distance
+$SSL_fDistHideHeadVRHighlight	Set the VRIK head hiding distance in first person.
+$SSL_fDistNearClipVR	Near clip distance
+$SSL_fDistNearClipVRHighlight	Lower values show objects closer to the camera but may cause distant surfaces to flicker.
+$SSL_fHeightAdjSpeedVR	Height adjustment speed
+$SSL_fHeightAdjSpeedVRHighlight	Set how quickly VRIK adjusts headset height.
+$SSL_fLockHmdDistance	Stop distance
+$SSL_fLockHmdDistanceHighlight	Stop recentering once the headset is within this distance of the character's head.
+$SSL_fLockHmdTolerance	Start distance
+$SSL_fLockHmdToleranceHighlight	Start recentering when the headset moves beyond this distance from the character's head.
+$SSL_fLockHmdSpeed	Recenter speed
+$SSL_fLockHmdSpeedHighlight	Set the recentering speed in game units per second.
+$SSL_iPOVModeVR0	0 - 1P free hands
+$SSL_iPOVModeVR1	1 - 1P animated hands
+$SSL_iPOVModeVR2	2 - Third person
+$SSL_iTrackHandsVR0	0 - Free (legacy)
+$SSL_iTrackHandsVR1	1 - Free
+$SSL_iTrackHandsVR2	2 - Hover
+$SSL_iTrackHandsVR3	3 - Hover + toggle
+$SSL_iTrackHandsVR4	4 - Hover + hold
+$SSL_iTrackHandsVR5	5 - Trigger toggle
+$SSL_iTrackHandsVR6	6 - Trigger hold
+$SSL_iTrackHandsVR7	7 - Inverted hold

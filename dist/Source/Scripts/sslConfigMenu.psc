@@ -40,8 +40,17 @@ Event OnGameReload()
 	parent.OnGameReload()
 EndEvent
 
-Event OnConfigInit()
-	Pages = new string[11]
+Function RefreshPages()
+	bool isVR = Game.GetModByName("SkyrimVR.esm") != 255
+	If (Pages && Pages.Length == 11 + (isVR as int))
+		return
+	EndIf
+	If (isVR)
+		Pages = new string[12]
+		Pages[11] = "$SSL_VRSettings"
+	Else
+		Pages = new string[11]
+	EndIf
 	Pages[0] = "$SSL_SexDiary"
 	Pages[1] = "$SSL_AnimationSettings"
 	Pages[2] = "$SSL_MatchMaker"
@@ -53,6 +62,10 @@ Event OnConfigInit()
 	Pages[8] = "$SSL_EnjoymentSettings"
 	Pages[9] = "$SSL_PlayerHotkeys"
 	Pages[10] = "$SSL_RebuildClean"
+EndFunction
+
+Event OnConfigInit()
+	RefreshPages()
 
 	; Animation Settings
 	_PlFurnOpt = new String[5]
@@ -113,6 +126,7 @@ Event OnConfigInit()
 EndEvent
 
 Event OnConfigOpen()
+	RefreshPages()
 	If(PlayerRef.GetLeveledActorBase().GetSex() == 0)
 		Pages[0] = "$SSL_SexJournal"
 	Else
@@ -188,6 +202,8 @@ Event OnPageReset(string page)
 			PlayerHotkeys()
 		ElseIf (page == "$SSL_RebuildClean")
 			RebuildClean()
+		ElseIf (page == "$SSL_VRSettings")
+			VRSettings()
 		EndIf
 	EndIf
 EndEvent
@@ -989,6 +1005,54 @@ EndState
 ; --- Mapped State Option Events                      --- ;
 ; ------------------------------------------------------- ;
 
+String[] Function VRChoices(String settingName)
+	int count = 3
+	If (settingName == "iTrackHandsVR")
+		count = 8
+	EndIf
+	String[] choices = Utility.CreateStringArray(count)
+	While (count > 0)
+		count -= 1
+		choices[count] = "$SSL_" + settingName + count
+	EndWhile
+	return choices
+EndFunction
+
+Function AddVRMenu(String settingName, bool disabled)
+	String[] choices = VRChoices(settingName)
+	int index = PapyrusUtil.ClampInt(sslSystemConfig.GetSettingInt(settingName), 0, choices.Length - 1)
+	AddMenuOptionST(settingName, "$SSL_" + settingName, choices[index], DoDisable(disabled))
+EndFunction
+
+Function VRSettings()
+	bool busy = ThreadSlots.FindActorController(PlayerRef) >= 0
+	SetCursorFillMode(TOP_TO_BOTTOM)
+	SetCursorPosition(0)
+	If (busy)
+		AddHeaderOption("$SSL_VRSceneActive")
+	EndIf
+	AddHeaderOption("$SSL_VRTracking")
+	AddVRMenu("iPOVModeVR", busy)
+	AddVRMenu("iTrackHandsVR", busy)
+	AddStateOptionBool("bTrackHeadVR", "$SSL_bTrackHeadVR", busy)
+	AddStateOptionBool("bLockHeightVR", "$SSL_bLockHeightVR", busy)
+	AddStateOptionBool("bVRScaleBody", "$SSL_bVRScaleBody", busy)
+	AddHeaderOption("$SSL_VRControls")
+	AddStateOptionBool("bVRGestures", "$SSL_bVRGestures", busy)
+	AddStateOptionBool("bVRGestureHaptics", "$SSL_bVRGestureHaptics", busy)
+	AddStateOptionBool("bVROrgasmFX", "$SSL_bVROrgasmFX", busy)
+
+	SetCursorPosition(1)
+	AddHeaderOption("$SSL_VRView")
+	AddStateOptionSlider("fDistHideHeadVR", "$SSL_fDistHideHeadVR", 16, 0, 50, 1, "{0}", busy)
+	AddStateOptionSlider("fDistNearClipVR", "$SSL_fDistNearClipVR", 2, 0.1, 15, 0.1, "{1}", busy)
+	AddStateOptionSlider("fHeightAdjSpeedVR", "$SSL_fHeightAdjSpeedVR", 1, 0.1, 10, 0.1, "{1}", busy)
+	AddHeaderOption("$SSL_VRHmd")
+	AddStateOptionSlider("fLockHmdDistance", "$SSL_fLockHmdDistance", 2, 0, Config.LockHmdTolerance, 1, "{0}", busy)
+	AddStateOptionSlider("fLockHmdTolerance", "$SSL_fLockHmdTolerance", 20, Config.LockHmdDistance, 100, 1, "{0}", busy)
+	AddStateOptionSlider("fLockHmdSpeed", "$SSL_fLockHmdSpeed", 20, 1, 200, 1, "{0}", busy)
+EndFunction
+
 Function AddStateOptionBool(String asOption, String asOptionText, bool abDisable = false)
 	AddToggleOptionST(asOption, asOptionText, sslSystemConfig.GetSettingBool(asOption), DoDisable(abDisable))
 EndFunction
@@ -1204,6 +1268,9 @@ Event OnSliderAcceptST(float value)
     ElseIf (StringUtil.GetNthChar(s[0], 0) == "f")
         sslSystemConfig.SetSettingFlt(s[0], value)
 		SetSliderOptionValueST(value, s[5])
+		If (s[0] == "fLockHmdDistance" || s[0] == "fLockHmdTolerance")
+			ForcePageReset()
+		EndIf
     Else
         Log("Unknown slider setting: " + s[0])
 	EndIf
@@ -1211,7 +1278,16 @@ EndEvent
 
 Event OnMenuOpenST()
 	String[] s = PapyrusUtil.StringSplit(GetState(), "_")
-	If (s[0] == "ClimaxType")
+	If (s[0] == "iPOVModeVR" || s[0] == "iTrackHandsVR")
+		String[] choices = VRChoices(s[0])
+		SetMenuDialogStartIndex(PapyrusUtil.ClampInt(sslSystemConfig.GetSettingInt(s[0]), 0, choices.Length - 1))
+		If (s[0] == "iPOVModeVR")
+			SetMenuDialogDefaultIndex(2)
+		Else
+			SetMenuDialogDefaultIndex(1)
+		EndIf
+		SetMenuDialogOptions(choices)
+	ElseIf (s[0] == "ClimaxType")
 		SetMenuDialogStartIndex(sslSystemConfig.GetSettingInt("iClimaxType"))
 		SetMenuDialogDefaultIndex(2)
 		SetMenuDialogOptions(_ClimaxTypes)
@@ -1290,7 +1366,13 @@ Event OnMenuAcceptST(int aiIndex)
 	If (aiIndex < 0)
 		return
 	EndIf
-	If (s[0] == "ClimaxType")
+	If (s[0] == "iPOVModeVR" || s[0] == "iTrackHandsVR")
+		String[] choices = VRChoices(s[0])
+		If (aiIndex < choices.Length)
+			sslSystemConfig.SetSettingInt(s[0], aiIndex)
+			SetMenuOptionValueST(choices[aiIndex])
+		EndIf
+	ElseIf (s[0] == "ClimaxType")
 		sslSystemConfig.SetSettingInt("iClimaxType", aiIndex)
 		SetMenuOptionValueST(_ClimaxTypes[aiIndex])
 	ElseIf (s[0] == "SexSelect")
