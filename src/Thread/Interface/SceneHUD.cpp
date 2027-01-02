@@ -96,8 +96,7 @@ namespace Thread::Interface
         _elements = std::make_unique<Elements>();
         _elements->enjoymentBarsOverlay.Init(*instance);
         _window.SetBlocksInput(false);
-        if (!REL::Module::IsVR())
-            _window.Open();
+        _window.SetOpen(!REL::Module::IsVR());
         logger::info("SceneHUD::Init >> scene UI active");
     }
 
@@ -177,7 +176,8 @@ namespace Thread::Interface
     void __stdcall SceneHUD::PassiveHUDCallback()
     {
         auto& hud = GetSingleton();
-        UI::VRPassiveHUD::Render(+[] { GetSingleton().Render(true); }, hud.ShouldRender() && hud._elements != nullptr && !hud._focused);
+        const bool visible = hud.ShouldRender() && hud._elements != nullptr && !hud._focused;
+        UI::VRPassiveHUD::Render(+[] { GetSingleton().Render(true); }, visible);
     }
 
     void SceneHUD::SetFocus(bool a_focused)

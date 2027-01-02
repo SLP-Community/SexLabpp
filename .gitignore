@@ -20,7 +20,6 @@ meta.ini
 *.dll
 *.pdb
 *.pex
-
 __pycache__/
 .venv
 
